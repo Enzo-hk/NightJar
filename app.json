@@ -1,0 +1,1 @@
+{"expo":{"name":"Nightjar","slug":"nightjar","version":"0.1.0","orientation":"portrait","userInterfaceStyle":"dark","android":{"package":"com.nightjar.sleep"},"ios":{"bundleIdentifier":"com.nightjar.sleep"},"plugins":["expo-sqlite"]}}
