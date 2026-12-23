@@ -1,1 +1,23 @@
-{"expo":{"name":"Nightjar","slug":"nightjar","version":"0.1.0","orientation":"portrait","userInterfaceStyle":"dark","android":{"package":"com.nightjar.sleep"},"ios":{"bundleIdentifier":"com.nightjar.sleep"},"plugins":["expo-sqlite"]}}
+{
+  "expo": {
+    "name": "Nightjar",
+    "slug": "nightjar",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "android": {
+      "package": "com.nightjar.sleep",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0B1020"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "com.nightjar.sleep"
+    },
+    "plugins": [
+      "expo-sqlite"
+    ],
+    "icon": "./assets/icon.png"
+  }
+}
