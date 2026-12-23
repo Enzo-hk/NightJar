@@ -9,9 +9,10 @@ git clone https://github.com/Enzo-hk/NightJar.git
 cd NightJar
 npm install
 npx expo install --fix
-npm start
+npx expo-doctor
+npx expo start --go --clear
 ```
-Scan the QR code in Expo Go (Android) or Camera (iOS). Expo Go must support the project's Expo SDK 54; if not, use a compatible development build or upgrade the SDK. Both devices should be on the same network.
+Scan the QR code in Expo Go (Android) or Camera (iOS). Expo Go must support the project's Expo SDK 58; if not, use a compatible development build or upgrade the SDK. Both devices should be on the same network.
 
 ### Standalone Android APK
 Run `npx eas-cli@latest login`, `npx eas-cli@latest build:configure`, then `npx eas-cli@latest build --platform android --profile preview`. Open the resulting build link on Android and install the APK, allowing installation from that source if prompted. An Expo account is required for cloud builds. No APK has been built or published yet. iOS standalone distribution requires Apple signing and provisioning.
