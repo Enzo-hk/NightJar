@@ -18,6 +18,12 @@
     "plugins": [
       "expo-sqlite"
     ],
-    "icon": "./assets/icon.png"
+    "icon": "./assets/icon.png",
+    "owner": "enzo-hk",
+    "extra": {
+      "eas": {
+        "projectId": "e0443aab-8e63-44c3-9d2d-97d17134a4b4"
+      }
+    }
   }
 }
