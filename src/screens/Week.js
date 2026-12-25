@@ -1,154 +1,196 @@
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, TextInput, Alert } from 'react-native';
 import { colors as c } from '../theme';
-const { week, format } = require('../domain/sleep');
+const { week, toggleDaySelection, weekSummary } = require('../domain/sleep');
 const duration = ms => `${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m`;
 
-export default function Week({ sessions, now, busy, onRemove, onEdit }) {
+export default function Week({ sessions, now, busy, onRemove, onEdit, selectedDay, setSelectedDay }) {
   const [offset, setOffset] = useState(0);
   const [editing, setEditing] = useState(null);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const days = week(sessions, new Date(now), offset),
-    total = days.reduce((a, d) => a + d.ms, 0),
-    count = days.filter(d => d.count).length,
-    max = Math.max(12, ...days.map(d => Math.ceil(d.ms / 3600000)));
+  const days = week(sessions, new Date(now), offset);
+  const { total, selected, ms } = weekSummary(days, selectedDay);
+  const max = Math.max(12, ...days.map(d => Math.ceil(d.ms / 3600000)));
+  const clearSelection = () => setSelectedDay(null);
+  const changeWeek = delta => {
+    clearSelection();
+    setOffset(value => Math.min(0, value + delta));
+  };
   const start = days[0].date,
     end = new Date(days[6].date);
   end.setDate(end.getDate() + 1);
   const rows = sessions.filter(r => r.end !== null && r.end >= +start && r.end < +end);
 
   return (
-    <ScrollView contentContainerStyle={s.root}>
-      <Text style={s.heading}>Your week</Text>
-      <View style={s.row}>
-        <Pressable
-          accessibilityLabel="Previous week"
-          onPress={() => setOffset(offset - 1)}
-          style={s.nav}
-        >
-          <Text style={s.link}>‹</Text>
-        </Pressable>
-        <Text style={s.label}>
-          {start.toLocaleDateString()} – {days[6].date.toLocaleDateString()}
-        </Text>
-        <Pressable
-          accessibilityLabel="Next week"
-          disabled={offset === 0}
-          onPress={() => setOffset(offset + 1)}
-          style={s.nav}
-        >
-          <Text style={[s.link, offset === 0 && { opacity: .3 }]}>›</Text>
-        </Pressable>
-      </View>
-      <Text style={s.label}>Average per recorded day</Text>
-      <Text style={s.big}>{count ? duration(total / count) : '—'}</Text>
-      <View style={s.chart}>
-        <View style={s.axis}>
-          {[max, max / 2, 0].map(n => (
-            <Text key={n} style={s.small}>{n}h</Text>
-          ))}
-        </View>
-        {days.map(d => (
-          <View
-            key={+d.date}
-            style={s.column}
-            accessible
-            accessibilityLabel={`${d.date.toDateString()}: ${d.count ? duration(d.ms) : 'No recording'}`}
+    <ScrollView contentContainerStyle={s.scrollContent}>
+      <Pressable
+        style={s.root}
+        accessible={false}
+        focusable={false}
+        onPress={clearSelection}
+      >
+        <Text style={s.heading}>Your week</Text>
+        <View style={s.row}>
+          <Pressable
+            accessibilityLabel="Previous week"
+            onPress={() => changeWeek(-1)}
+            style={s.nav}
           >
-            <View style={s.track}>
-              <View
-                style={{
-                  height: `${d.ms / 3600000 / max * 100}%`,
-                  backgroundColor: c.accent,
-                  borderRadius: 5
-                }}
-              />
-            </View>
-            <Text style={s.small}>
-              {d.date.toLocaleDateString('en', { weekday: 'short' })}
+            <Text style={s.link}>‹</Text>
+          </Pressable>
+          <Text style={s.label}>
+            {start.toLocaleDateString()} – {days[6].date.toLocaleDateString()}
+          </Text>
+          <Pressable
+            accessibilityLabel="Next week"
+            disabled={offset === 0}
+            onPress={() => changeWeek(1)}
+            style={s.nav}
+          >
+            <Text style={[s.link, offset === 0 && { opacity: .3 }]}>›</Text>
+          </Pressable>
+        </View>
+        <Text style={s.label}>
+          {selected
+            ? selected.date.toLocaleDateString('en', { weekday: 'long', month: 'short', day: 'numeric' }) +
+              (selected.count ? '' : ' · No recording')
+            : 'Average per recorded day'}
+        </Text>
+        <Text style={s.big} accessibilityLiveRegion="polite">
+          {ms === null ? '—' : duration(ms)}
+        </Text>
+        <View style={s.chart}>
+          <View style={s.axis}>
+            {[max, max / 2, 0].map(n => (
+              <Text key={n} style={s.small}>{n}h</Text>
+            ))}
+          </View>
+          {days.map(d => {
+            const isSelected = selectedDay === +d.date;
+
+            return (
+              <Pressable
+                key={+d.date}
+                style={s.column}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
+                accessibilityLabel={`${d.date.toDateString()}: ${d.count ? duration(d.ms) : 'No recording'}`}
+                accessibilityHint={isSelected ? 'Show weekly average' : 'Show sleep duration for this day'}
+                onPress={() => setSelectedDay(value => toggleDaySelection(value, +d.date))}
+              >
+                <View style={[s.track, isSelected && s.selectedTrack]}>
+                  <View
+                    style={{
+                      height: `${d.ms / 3600000 / max * 100}%`,
+                      backgroundColor: c.accent,
+                      borderRadius: 5,
+                      opacity: selected && !isSelected ? .4 : 1
+                    }}
+                  />
+                </View>
+                <Text style={[s.small, isSelected && s.selectedDay]}>
+                  {d.date.toLocaleDateString('en', { weekday: 'short' })}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={s.label}>Total · {duration(total)}</Text>
+        <Text style={s.sub}>Sessions</Text>
+        {!rows.length && (
+          <Text style={s.label}>No sleep recorded this week.</Text>
+        )}
+        {rows.map(r => (
+          <View key={r.id} style={s.session}>
+            <Text style={s.text}>
+              {new Date(r.end).toLocaleDateString()} · {duration(r.end - r.start)}
             </Text>
-          </View>
-        ))}
-      </View>
-      <Text style={s.label}>Total · {duration(total)}</Text>
-      <Text style={s.sub}>Sessions</Text>
-      {!rows.length && (
-        <Text style={s.label}>No sleep recorded this week.</Text>
-      )}
-      {rows.map(r => (
-        <View key={r.id} style={s.session}>
-          <Text style={s.text}>
-            {new Date(r.end).toLocaleDateString()} · {duration(r.end - r.start)}
-          </Text>
-          <Text style={s.small}>
-            {new Date(r.start).toLocaleString()} – {new Date(r.end).toLocaleString()}
-          </Text>
-          <View style={s.row}>
-            <Pressable
-              disabled={busy}
-              onPress={() => {
-                setEditing(r.id);
-                setFrom(new Date(r.start).toISOString());
-                setTo(new Date(r.end).toISOString());
-              }}
-            >
-              <Text style={s.link}>Edit</Text>
-            </Pressable>
-            <Pressable
-              disabled={busy}
-              onPress={() =>
-                Alert.alert('Delete session?', 'This cannot be undone.', [
-                  { text: 'Cancel' },
-                  {
-                    text: 'Delete',
-                    style: 'destructive',
-                    onPress: () => onRemove(r.id)
-                  }
-                ])
-              }
-            >
-              <Text style={s.link}>Delete</Text>
-            </Pressable>
-          </View>
-          {editing === r.id && (
-            <View style={{ gap: 10 }}>
-              <Text style={s.small}>Start and end (ISO 8601, UTC)</Text>
-              <TextInput
-                accessibilityLabel="Start timestamp"
-                style={s.input}
-                value={from}
-                onChangeText={setFrom}
-                autoCapitalize="none"
-              />
-              <TextInput
-                accessibilityLabel="End timestamp"
-                style={s.input}
-                value={to}
-                onChangeText={setTo}
-                autoCapitalize="none"
-              />
+            <Text style={s.small}>
+              {new Date(r.start).toLocaleString()} – {new Date(r.end).toLocaleString()}
+            </Text>
+            <View style={s.row}>
               <Pressable
                 disabled={busy}
-                onPress={async () => {
-                  if (await onEdit(r.id, Date.parse(from), Date.parse(to))) setEditing(null);
+                onPress={() => {
+                  clearSelection();
+                  setEditing(r.id);
+                  setFrom(new Date(r.start).toISOString());
+                  setTo(new Date(r.end).toISOString());
                 }}
               >
-                <Text style={s.link}>Save changes</Text>
+                <Text style={s.link}>Edit</Text>
               </Pressable>
-              <Pressable onPress={() => setEditing(null)}>
-                <Text style={s.link}>Cancel</Text>
+              <Pressable
+                disabled={busy}
+                onPress={() => {
+                  clearSelection();
+                  Alert.alert('Delete session?', 'This cannot be undone.', [
+                    { text: 'Cancel' },
+                    {
+                      text: 'Delete',
+                      style: 'destructive',
+                      onPress: () => onRemove(r.id)
+                    }
+                  ]);
+                }}
+              >
+                <Text style={s.link}>Delete</Text>
               </Pressable>
             </View>
-          )}
-        </View>
-      ))}
+            {editing === r.id && (
+              <View style={{ gap: 10 }}>
+                <Text style={s.small}>Start and end (ISO 8601, UTC)</Text>
+                <TextInput
+                  accessibilityLabel="Start timestamp"
+                  onPressIn={clearSelection}
+                  onFocus={clearSelection}
+                  style={s.input}
+                  value={from}
+                  onChangeText={setFrom}
+                  autoCapitalize="none"
+                />
+                <TextInput
+                  accessibilityLabel="End timestamp"
+                  onPressIn={clearSelection}
+                  onFocus={clearSelection}
+                  style={s.input}
+                  value={to}
+                  onChangeText={setTo}
+                  autoCapitalize="none"
+                />
+                <Pressable
+                  disabled={busy}
+                  onPress={async () => {
+                    clearSelection();
+                    if (await onEdit(r.id, Date.parse(from), Date.parse(to))) setEditing(null);
+                  }}
+                >
+                  <Text style={s.link}>Save changes</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    clearSelection();
+                    setEditing(null);
+                  }}
+                >
+                  <Text style={s.link}>Cancel</Text>
+                </Pressable>
+              </View>
+            )}
+          </View>
+        ))}
+      </Pressable>
     </ScrollView>
   );
 }
 
 const s = StyleSheet.create({
+  scrollContent: {
+    flexGrow: 1
+  },
   root: {
+    flexGrow: 1,
     padding: 24,
     gap: 16
   },
@@ -199,6 +241,13 @@ const s = StyleSheet.create({
     justifyContent: 'flex-end',
     borderBottomWidth: 1,
     borderColor: c.line
+  },
+  selectedTrack: {
+    borderColor: c.accent
+  },
+  selectedDay: {
+    color: c.accent,
+    fontWeight: '600'
   },
   small: {
     color: c.muted,

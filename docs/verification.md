@@ -8,6 +8,9 @@
 - Swipe left on Sleep to open Week and right on Week to return; tap navigation still works.
 - Short/diagonal drags, vertical scrolling and swipes past the first/last tab do not change tabs. Edit text fields and verify swiping does not interrupt input.
 - Switch tabs while sleep is recording; confirm the timer continues.
+- Tap a recorded day, another day, and the same day again; confirm the main duration and highlight update, then return to the weekly average.
+- Tap an empty day and confirm it shows no recording; tap the chart background, summary, session controls or Week tab to restore the average without blocking other actions.
+- Change weeks after selecting a day; the new week's average is shown.
 - Check small screens, large text, screen reader and Android/iOS builds.
 
-Automated tests passed (7/7: sleep domain and tab swipe logic). Native checks are pending: npm registry DNS is unavailable in the build environment.
+Automated tests passed (9/9: sleep domain, day selection and tab swipe logic). Native checks are pending: npm registry DNS is unavailable in the build environment.

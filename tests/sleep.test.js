@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { elapsed, format, week } = require('../src/domain/sleep');
+const { elapsed, format, week, toggleDaySelection, weekSummary } = require('../src/domain/sleep');
 
 test('elapsed survives simulated shutdown', () => {
   const start = Date.UTC(2026, 11, 21, 22);
@@ -36,4 +36,40 @@ test('multiple sessions sum and previous week works', () => {
     end
   }], new Date(2026, 11, 22), -1);
   assert.equal(days[1].ms, 10800000);
+});
+
+test('select a recorded day to show its combined sleep duration instead of the average', () => {
+  const monday = new Date(2026, 11, 21, 8).getTime();
+  const tuesday = new Date(2026, 11, 22, 8).getTime();
+  const hour = 3600000;
+  const days = week([
+    { start: monday - 6 * hour, end: monday },
+    { start: tuesday - 8 * hour, end: tuesday },
+    { start: tuesday - hour, end: tuesday }
+  ], new Date(tuesday));
+
+  const average = weekSummary(days, null);
+  assert.equal(average.total, 15 * hour);
+  assert.equal(average.ms, 7.5 * hour);
+  assert.equal(average.selected, null);
+
+  const first = toggleDaySelection(null, +days[0].date);
+  assert.equal(weekSummary(days, first).ms, 6 * hour);
+  const second = toggleDaySelection(first, +days[1].date);
+  assert.equal(weekSummary(days, second).ms, 9 * hour);
+  assert.equal(weekSummary(days, second).total, average.total);
+  const deselected = toggleDaySelection(second, +days[1].date);
+  assert.equal(deselected, null);
+  assert.equal(weekSummary(days, deselected).ms, average.ms);
+});
+
+test('missing recordings show no duration and selections outside the week fall back to the average', () => {
+  const monday = new Date(2026, 11, 21, 8).getTime();
+  const hour = 3600000;
+  const days = week([{ start: monday - hour, end: monday }], new Date(monday));
+  const empty = weekSummary(days, +days[1].date);
+  assert.equal(empty.selected, days[1]);
+  assert.equal(empty.ms, null);
+  assert.equal(weekSummary(days, +new Date(2026, 11, 14)).ms, hour);
+  assert.equal(weekSummary(week([], new Date(monday)), null).ms, null);
 });

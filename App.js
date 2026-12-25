@@ -13,6 +13,7 @@ function Main() {
     [busy, setBusy] = useState(false),
     [error, setError] = useState(false),
     [tab, setTab] = useState('Sleep'),
+    [selectedDay, setSelectedDay] = useState(null),
     [now, setNow] = useState(Date.now());
   const lock = useRef(false);
   const tabSwipe = useMemo(() => {
@@ -45,7 +46,10 @@ function Main() {
       onPanResponderRelease: (_, gesture) => {
         if (hadMultipleTouches) return;
         const target = swipeTarget(gesture);
-        if (target) setTab(target);
+        if (target) {
+          setSelectedDay(null);
+          setTab(target);
+        }
       }
     });
   }, []);
@@ -124,6 +128,8 @@ function Main() {
         ) : (
           <Week
             sessions={rows}
+            selectedDay={selectedDay}
+            setSelectedDay={setSelectedDay}
             now={now}
             busy={busy}
             onRemove={id => mutate(() => store.remove(id))}
@@ -137,7 +143,10 @@ function Main() {
             key={t}
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === t }}
-            onPress={() => setTab(t)}
+            onPress={() => {
+              setSelectedDay(null);
+              setTab(t);
+            }}
             style={[s.tab, tab === t && { backgroundColor: '#38383D' }]}
           >
             <Text style={[s.text, { color: tab === t ? c.text : c.muted }]}>

@@ -31,8 +31,25 @@ function week(sessions, now = new Date(), offset = 0) {
   });
 }
 
+function toggleDaySelection(selectedDate, date) {
+  return selectedDate === date ? null : date;
+}
+
+function weekSummary(days, selectedDate) {
+  const total = days.reduce((sum, day) => sum + day.ms, 0);
+  const count = days.filter(day => day.count).length;
+  const selected = days.find(day => +day.date === selectedDate) || null;
+  const ms = selected
+    ? (selected.count ? selected.ms : null)
+    : (count ? total / count : null);
+
+  return { total, selected, ms };
+}
+
 module.exports = {
   elapsed,
   format,
-  week
+  week,
+  toggleDaySelection,
+  weekSummary
 };
