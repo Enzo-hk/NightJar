@@ -55,11 +55,13 @@ function week(sessions, now = new Date(), offset = 0) {
 }
 
 function weekChartScale(days) {
-  const max = Math.max(12, ...days.map(day => Math.ceil(day.ms / 7200000) * 2));
-  // A mistaken year must not create thousands of native grid views.
-  const step = 2 * Math.ceil(max / 24);
-  const ticks = Array.from({ length: Math.ceil(max / step) }, (_, i) => i * step);
-  ticks.push(max);
+  const peak = Math.max(0, ...days.map(day => day.ms)) / 3600000;
+  const max = peak ? Math.ceil(peak / 2) * 2 : 12;
+  // Use the most evenly spaced whole-hour intervals that fit, up to five.
+  // Rounding to an even ceiling guarantees at least two intervals.
+  const intervals = [5, 4, 3, 2].find(count => max % count === 0);
+  const step = max / intervals;
+  const ticks = Array.from({ length: intervals + 1 }, (_, i) => i * step);
   return { max, ticks };
 }
 

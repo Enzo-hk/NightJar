@@ -41,7 +41,7 @@ test('long sessions retain the full scale without unbounded grid lines', () => {
   const { max, ticks } = weekChartScale([{ ms: 365 * 86400000 }]);
   assert.equal(max, 365 * 24);
   assert.equal(ticks.at(-1), max);
-  assert.ok(ticks.length <= 13);
+  assert.ok(ticks.length <= 6);
 });
 
 test('week groups overnight sleep by wake date and excludes active', () => {
@@ -135,13 +135,25 @@ test('missing recordings show no duration and selections outside the week fall b
   assert.equal(weekSummary(week([], new Date(monday)), null).ms, null);
 });
 
-test('weekly chart scale uses two-hour grid intervals and rounds up to fit all bars', () => {
+test('weekly chart fits the tallest bar with evenly spaced whole-hour lines', () => {
   const hour = 3600000;
-  assert.deepEqual(weekChartScale([]), {
-    max: 12, ticks: [0, 2, 4, 6, 8, 10, 12]
+  assert.deepEqual(weekChartScale([{ ms: 8 * hour + 40 * 60000 }, { ms: 2 * hour }]), {
+    max: 10, ticks: [0, 2, 4, 6, 8, 10]
   });
   assert.deepEqual(weekChartScale([{ ms: 8 * hour }, { ms: 13.5 * hour }]), {
-    max: 14, ticks: [0, 2, 4, 6, 8, 10, 12, 14]
+    max: 14, ticks: [0, 7, 14]
   });
-  assert.equal(weekChartScale([{ ms: 24 * hour }]).max, 24);
+  assert.deepEqual(weekChartScale([{ ms: 8 * hour }]), {
+    max: 8, ticks: [0, 2, 4, 6, 8]
+  });
+  assert.equal(weekChartScale([{ ms: 8 * hour + 1 }]).max, 10);
+});
+
+test('empty weeks keep a default scale and short naps use a smaller scale', () => {
+  const empty = { max: 12, ticks: [0, 3, 6, 9, 12] };
+  assert.deepEqual(weekChartScale([]), empty);
+  assert.deepEqual(weekChartScale(week([])), empty);
+  assert.deepEqual(weekChartScale([{ ms: 30 * 60000 }]), {
+    max: 2, ticks: [0, 1, 2]
+  });
 });

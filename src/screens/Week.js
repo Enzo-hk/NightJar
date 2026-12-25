@@ -46,9 +46,6 @@ export default function Week({
     const hasSelection = interactive && chartDays.some(d => +d.date === selectedDay);
     const { max, ticks } = weekChartScale(chartDays);
     const tickY = hours => (1 - hours / max) * CHART_PLOT_HEIGHT;
-    // Keep every gridline, but thin out labels if the scale becomes crowded.
-    const labelEvery = Math.ceil(AXIS_LABEL_HEIGHT / (CHART_PLOT_HEIGHT * ticks[1] / max));
-    const labelTicks = ticks.filter((n, i) => n === max || (i % labelEvery === 0 && max - n >= labelEvery * ticks[1]));
 
     return (
       <View
@@ -64,7 +61,7 @@ export default function Week({
           ))}
         </View>
         <View pointerEvents="none" style={s.axis}>
-          {labelTicks.map(n => (
+          {ticks.map(n => (
             <Text key={n} style={[s.small, s.axisLabel, { top: tickY(n) - AXIS_LABEL_HEIGHT / 2 }]}>
               {n}h
             </Text>
