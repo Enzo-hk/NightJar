@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { elapsed, format, week, toggleDaySelection, weekSummary } = require('../src/domain/sleep');
+const { elapsed, format, week, toggleDaySelection, weekSummary, weekChartScale } = require('../src/domain/sleep');
 
 test('elapsed survives simulated shutdown', () => {
   const start = Date.UTC(2026, 11, 21, 22);
@@ -72,4 +72,15 @@ test('missing recordings show no duration and selections outside the week fall b
   assert.equal(empty.ms, null);
   assert.equal(weekSummary(days, +new Date(2026, 11, 14)).ms, hour);
   assert.equal(weekSummary(week([], new Date(monday)), null).ms, null);
+});
+
+test('weekly chart scale uses two-hour grid intervals and rounds up to fit all bars', () => {
+  const hour = 3600000;
+  assert.deepEqual(weekChartScale([]), {
+    max: 12, ticks: [0, 2, 4, 6, 8, 10, 12]
+  });
+  assert.deepEqual(weekChartScale([{ ms: 8 * hour }, { ms: 13.5 * hour }]), {
+    max: 14, ticks: [0, 2, 4, 6, 8, 10, 12, 14]
+  });
+  assert.equal(weekChartScale([{ ms: 24 * hour }]).max, 24);
 });

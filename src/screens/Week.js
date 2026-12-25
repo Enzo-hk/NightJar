@@ -1,8 +1,15 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, TextInput, Alert, Animated } from 'react-native';
 import { colors as c } from '../theme';
-const { week, toggleDaySelection, weekSummary } = require('../domain/sleep');
+const { week, toggleDaySelection, weekSummary, weekChartScale } = require('../domain/sleep');
 const duration = ms => `${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m`;
+const CHART_HEIGHT = 190;
+const CHART_TOP = 7;
+const CHART_LABEL_SPACE = 22;
+const CHART_PLOT_HEIGHT = CHART_HEIGHT - CHART_TOP - CHART_LABEL_SPACE;
+const CHART_AXIS_WIDTH = 28;
+const CHART_GAP = 5;
+const AXIS_LABEL_HEIGHT = 14;
 
 export default function Week({
   sessions, now, busy, onRemove, onEdit, offset, onChangeWeek,
@@ -34,7 +41,11 @@ export default function Week({
 
   function renderChart(chartOffset, interactive) {
     const chartDays = interactive ? days : week(sessions, new Date(now), chartOffset);
-    const max = Math.max(12, ...chartDays.map(d => Math.ceil(d.ms / 3600000)));
+    const { max, ticks } = weekChartScale(chartDays);
+    const tickY = hours => (1 - hours / max) * CHART_PLOT_HEIGHT;
+    // Keep every gridline, but thin out labels if the scale becomes crowded.
+    const labelEvery = Math.max(1, Math.ceil(AXIS_LABEL_HEIGHT / (CHART_PLOT_HEIGHT * 2 / max)));
+    const labelTicks = ticks.filter((n, i) => n === max || (i % labelEvery === 0 && max - n >= labelEvery * 2));
 
     return (
       <View
@@ -44,9 +55,16 @@ export default function Week({
         importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
         accessibilityElementsHidden={!interactive}
       >
-        <View style={s.axis}>
-          {[max, max / 2, 0].map(n => (
-            <Text key={n} style={s.small}>{n}h</Text>
+        <View pointerEvents="none" style={s.chartGrid}>
+          {ticks.map(n => (
+            <View key={n} style={[s.gridLine, { top: tickY(n) }]} />
+          ))}
+        </View>
+        <View pointerEvents="none" style={s.axis}>
+          {labelTicks.map(n => (
+            <Text key={n} style={[s.small, s.axisLabel, { top: tickY(n) - AXIS_LABEL_HEIGHT / 2 }]}>
+              {n}h
+            </Text>
           ))}
         </View>
         {chartDays.map(d => {
@@ -278,20 +296,41 @@ const s = StyleSheet.create({
     fontWeight: '300'
   },
   chartViewport: {
-    height: 190,
+    height: CHART_HEIGHT,
     overflow: 'hidden'
   },
   chartTrack: {
     flexDirection: 'row'
   },
   chart: {
-    height: 190,
+    height: CHART_HEIGHT,
+    paddingTop: CHART_TOP,
     flexDirection: 'row',
-    gap: 5
+    gap: CHART_GAP
+  },
+  chartGrid: {
+    position: 'absolute',
+    top: CHART_TOP,
+    left: CHART_AXIS_WIDTH + CHART_GAP,
+    right: 0,
+    height: CHART_PLOT_HEIGHT
+  },
+  gridLine: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: c.text,
+    opacity: .18
   },
   axis: {
-    justifyContent: 'space-between',
-    paddingBottom: 22
+    width: CHART_AXIS_WIDTH,
+    height: CHART_PLOT_HEIGHT
+  },
+  axisLabel: {
+    position: 'absolute',
+    right: 0,
+    lineHeight: AXIS_LABEL_HEIGHT
   },
   column: {
     flex: 1,
@@ -299,11 +338,11 @@ const s = StyleSheet.create({
     gap: 6
   },
   track: {
-    flex: 1,
+    height: CHART_PLOT_HEIGHT,
     width: '75%',
     justifyContent: 'flex-end',
-    borderBottomWidth: 1,
-    borderColor: c.line
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: 'transparent'
   },
   selectedTrack: {
     borderColor: c.accent

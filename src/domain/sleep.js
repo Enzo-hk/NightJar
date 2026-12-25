@@ -31,6 +31,12 @@ function week(sessions, now = new Date(), offset = 0) {
   });
 }
 
+function weekChartScale(days) {
+  const max = Math.max(12, ...days.map(day => Math.ceil(day.ms / 7200000) * 2));
+  const ticks = Array.from({ length: max / 2 + 1 }, (_, i) => i * 2);
+  return { max, ticks };
+}
+
 function toggleDaySelection(selectedDate, date) {
   return selectedDate === date ? null : date;
 }
@@ -51,5 +57,6 @@ module.exports = {
   format,
   week,
   toggleDaySelection,
-  weekSummary
+  weekSummary,
+  weekChartScale
 };
