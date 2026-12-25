@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, Pressable, StatusBar, AppState, Alert, StyleSheet } from 'react-native';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { View, Text, Pressable, StatusBar, AppState, Alert, StyleSheet, PanResponder, TextInput } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as store from './src/storage/sessions';
 import Sleep from './src/screens/Sleep';
 import Week from './src/screens/Week';
 import { colors as c } from './src/theme';
+const { shouldCaptureTabSwipe, swipeTarget } = require('./src/navigation/tabSwipe');
 
 function Main() {
   const [rows, setRows] = useState([]),
@@ -14,6 +15,40 @@ function Main() {
     [tab, setTab] = useState('Sleep'),
     [now, setNow] = useState(Date.now());
   const lock = useRef(false);
+  const tabSwipe = useMemo(() => {
+    let hadMultipleTouches = false;
+    let startedVertically = false;
+
+    return PanResponder.create({
+      onStartShouldSetPanResponderCapture: (_, gesture) => {
+        if (gesture.numberActiveTouches === 1) {
+          hadMultipleTouches = false;
+          startedVertically = false;
+        } else {
+          hadMultipleTouches = true;
+        }
+        return false;
+      },
+      onMoveShouldSetPanResponderCapture: (_, gesture) => {
+        if (Math.abs(gesture.dy) >= 12 && Math.abs(gesture.dy) >= Math.abs(gesture.dx)) {
+          startedVertically = true;
+        }
+
+        return !startedVertically &&
+          !hadMultipleTouches &&
+          !TextInput.State.currentlyFocusedInput() &&
+          shouldCaptureTabSwipe(gesture);
+      },
+      onPanResponderStart: (_, gesture) => {
+        if (gesture.numberActiveTouches > 1) hadMultipleTouches = true;
+      },
+      onPanResponderRelease: (_, gesture) => {
+        if (hadMultipleTouches) return;
+        const target = swipeTarget(gesture);
+        if (target) setTab(target);
+      }
+    });
+  }, []);
   const active = rows.find(r => r.end === null);
 
   async function load() {
@@ -63,37 +98,39 @@ function Main() {
   return (
     <SafeAreaView style={s.root}>
       <StatusBar barStyle="light-content" backgroundColor="#000" />
-      {error || !ready ? (
-        <View style={s.center}>
-          <Text style={s.text}>
-            {error ? 'Could not open sleep history.' : 'Loading sleep history…'}
-          </Text>
-          {error && (
-            <Pressable onPress={load}>
-              <Text style={s.text}>Retry</Text>
-            </Pressable>
-          )}
-        </View>
-      ) : tab === 'Sleep' ? (
-        <Sleep
-          active={active}
-          now={now}
-          busy={busy}
-          onToggle={() =>
-            mutate(() =>
-              active ? store.stop(active.id, Date.now()) : store.start(Date.now())
-            )
-          }
-        />
-      ) : (
-        <Week
-          sessions={rows}
-          now={now}
-          busy={busy}
-          onRemove={id => mutate(() => store.remove(id))}
-          onEdit={(...args) => mutate(() => store.edit(...args))}
-        />
-      )}
+      <View style={s.content} {...(ready && !error ? tabSwipe.panHandlers : {})}>
+        {error || !ready ? (
+          <View style={s.center}>
+            <Text style={s.text}>
+              {error ? 'Could not open sleep history.' : 'Loading sleep history…'}
+            </Text>
+            {error && (
+              <Pressable onPress={load}>
+                <Text style={s.text}>Retry</Text>
+              </Pressable>
+            )}
+          </View>
+        ) : tab === 'Sleep' ? (
+          <Sleep
+            active={active}
+            now={now}
+            busy={busy}
+            onToggle={() =>
+              mutate(() =>
+                active ? store.stop(active.id, Date.now()) : store.start(Date.now())
+              )
+            }
+          />
+        ) : (
+          <Week
+            sessions={rows}
+            now={now}
+            busy={busy}
+            onRemove={id => mutate(() => store.remove(id))}
+            onEdit={(...args) => mutate(() => store.edit(...args))}
+          />
+        )}
+      </View>
       <View style={s.tabs}>
         {['Sleep', 'Week'].map(t => (
           <Pressable
@@ -125,6 +162,9 @@ const s = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: c.background
+  },
+  content: {
+    flex: 1
   },
   center: {
     flex: 1,
