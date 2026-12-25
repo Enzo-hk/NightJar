@@ -2,7 +2,7 @@ import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Alert, Animated } from 'react-native';
 import { colors as c } from '../theme';
 import SessionEditor from '../components/SessionEditor';
-const { week, toggleDaySelection, weekSummary, weekChartScale } = require('../domain/sleep');
+const { week, toggleDaySelection, weekSummary, weekChartScale, sessionWeekday } = require('../domain/sleep');
 const duration = ms => `${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m`;
 const CHART_HEIGHT = 190;
 const CHART_TOP = 7;
@@ -174,7 +174,7 @@ export default function Week({
           {rows.map(r => (
             <View key={r.id} style={s.session}>
               <Text style={s.text}>
-                {r.end > now && 'Future date · '}{new Date(r.end).toLocaleDateString()} · {duration(r.end - r.start)}
+                {r.end > now && 'Future date · '}{sessionWeekday(r)} · {duration(r.end - r.start)}
               </Text>
               <Text style={s.small}>
                 {new Date(r.start).toLocaleString()} – {new Date(r.end).toLocaleString()}

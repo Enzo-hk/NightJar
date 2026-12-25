@@ -29,6 +29,13 @@ function dayKey(date) {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].join('-');
 }
 
+function sessionWeekday({ start, end }) {
+  // Across one midnight, the midpoint falls on the day with more elapsed
+  // sleep. An exact tie lands at midnight on the wake-up day.
+  const midpoint = start + Math.floor((end - start) / 2);
+  return new Date(midpoint).toLocaleDateString('en', { weekday: 'long' });
+}
+
 function week(sessions, now = new Date(), offset = 0) {
   const monday = new Date(now);
   monday.setHours(0, 0, 0, 0);
@@ -86,6 +93,7 @@ module.exports = {
   timerState,
   elapsed,
   format,
+  sessionWeekday,
   week,
   toggleDaySelection,
   weekSummary,

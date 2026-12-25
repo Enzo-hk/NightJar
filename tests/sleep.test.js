@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { elapsed, format, week, toggleDaySelection, weekSummary, weekChartScale, timerState } = require('../src/domain/sleep');
+const { elapsed, format, sessionWeekday, week, toggleDaySelection, weekSummary, weekChartScale, timerState } = require('../src/domain/sleep');
 
 test('timer cannot start inside or before a misdated session, but can touch its end', () => {
   const rows = [{ start: 20, end: 30 }];
@@ -42,6 +42,22 @@ test('long sessions retain the full scale without unbounded grid lines', () => {
   assert.equal(max, 365 * 24);
   assert.equal(ticks.at(-1), max);
   assert.ok(ticks.length <= 6);
+});
+
+test('session titles use the full weekday for naps and the longer side of midnight', () => {
+  const friday = +new Date(2026, 11, 25);
+  const hour = 3600000;
+  assert.equal(sessionWeekday({ start: friday + hour, end: friday + 2 * hour }), 'Friday');
+  assert.equal(sessionWeekday({ start: friday - 4 * hour, end: friday + hour }), 'Thursday');
+  assert.equal(sessionWeekday({ start: friday - hour, end: friday + 7 * hour }), 'Friday');
+  assert.equal(sessionWeekday({ start: friday - hour, end: friday }), 'Thursday');
+});
+
+test('an exact split favors the wake-up day without rounding away a one-millisecond difference', () => {
+  const midnight = +new Date(2027, 0, 1);
+  const start = midnight - 3600000;
+  assert.equal(sessionWeekday({ start, end: midnight + 3600000 }), 'Friday');
+  assert.equal(sessionWeekday({ start, end: midnight + 3599999 }), 'Thursday');
 });
 
 test('week groups overnight sleep by wake date and excludes active', () => {
