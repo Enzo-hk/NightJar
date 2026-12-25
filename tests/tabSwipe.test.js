@@ -12,24 +12,25 @@ test('only capture a deliberate single-finger horizontal drag', () => {
 });
 
 test('swiping left selects Week and swiping right selects Sleep without wrapping', () => {
-  assert.equal(swipeTarget({ dx: -60, dy: 5 }), 'Week');
-  assert.equal(swipeTarget({ dx: 60, dy: 5 }), 'Sleep');
+  assert.equal(swipeTarget({ dx: -50, dy: 5 }), 'Week');
+  assert.equal(swipeTarget({ dx: 50, dy: 5 }), 'Sleep');
 });
 
 test('short, vertical and diagonal swipes do not switch tabs', () => {
-  assert.equal(swipeTarget({ dx: -59, dy: 0 }), null);
+  assert.equal(swipeTarget({ dx: -49, dy: 0 }), null);
+  assert.equal(swipeTarget({ dx: 49, dy: 0 }), null);
   assert.equal(swipeTarget({ dx: 70, dy: 100 }), null);
   assert.equal(swipeTarget({ dx: -70, dy: 70 }), null);
 });
 
 test('chart swipes change weeks rather than switching tabs', () => {
   const current = { tab: 'Week', offset: 0, selectedDay: 123 };
-  const older = navigationAfterSwipe(current, 'chart', { dx: 80, dy: 5 });
+  const older = navigationAfterSwipe(current, 'chart', { dx: 50, dy: 5 });
   assert.deepEqual(older, { tab: 'Week', offset: -1, selectedDay: null });
 
   const evenOlder = navigationAfterSwipe(older, 'chart', { dx: 80, dy: 0 });
   assert.equal(evenOlder.offset, -2);
-  assert.deepEqual(navigationAfterSwipe(evenOlder, 'chart', { dx: -80, dy: 5 }), older);
+  assert.deepEqual(navigationAfterSwipe(evenOlder, 'chart', { dx: -50, dy: 5 }), older);
 });
 
 test('swiping or navigating forward from the current week is a no-op', () => {
@@ -41,16 +42,16 @@ test('swiping or navigating forward from the current week is a no-op', () => {
 test('tab swipes outside the chart still work and do not wrap', () => {
   const week = { tab: 'Week', offset: -2, selectedDay: 123 };
   const sleep = { tab: 'Sleep', offset: 0, selectedDay: null };
-  assert.deepEqual(navigationAfterSwipe(week, 'tab', { dx: 80, dy: 0 }), sleep);
+  assert.deepEqual(navigationAfterSwipe(week, 'tab', { dx: 50, dy: 0 }), sleep);
   assert.equal(navigationAfterSwipe(week, 'tab', { dx: -80, dy: 0 }), week);
-  assert.deepEqual(navigationAfterSwipe(sleep, 'tab', { dx: -80, dy: 0 }), {
+  assert.deepEqual(navigationAfterSwipe(sleep, 'tab', { dx: -50, dy: 0 }), {
     tab: 'Week', offset: 0, selectedDay: null
   });
 });
 
 test('short, vertical and diagonal chart drags leave the week and selection unchanged', () => {
   const week = { tab: 'Week', offset: -1, selectedDay: 123 };
-  for (const gesture of [{ dx: 30, dy: 0 }, { dx: 10, dy: 100 }, { dx: 80, dy: 70 }]) {
+  for (const gesture of [{ dx: 49, dy: 0 }, { dx: -49, dy: 0 }, { dx: 10, dy: 100 }, { dx: 80, dy: 70 }]) {
     assert.equal(navigationAfterSwipe(week, 'chart', gesture), week);
   }
 });

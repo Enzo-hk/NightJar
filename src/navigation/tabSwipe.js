@@ -1,6 +1,7 @@
 const HORIZONTAL_RATIO = 1.5;
 const CAPTURE_DISTANCE = 12;
-const SWITCH_DISTANCE = 60;
+const TAB_SWITCH_DISTANCE = 50;
+const WEEK_SWITCH_DISTANCE = 50;
 
 function isHorizontalSwipe(dx, dy, distance) {
   return Math.abs(dx) >= distance && Math.abs(dx) > Math.abs(dy) * HORIZONTAL_RATIO;
@@ -10,13 +11,13 @@ function shouldCaptureTabSwipe({ dx, dy, numberActiveTouches }) {
   return numberActiveTouches === 1 && isHorizontalSwipe(dx, dy, CAPTURE_DISTANCE);
 }
 
-function swipeDirection({ dx, dy }) {
-  if (!isHorizontalSwipe(dx, dy, SWITCH_DISTANCE)) return null;
+function swipeDirection({ dx, dy }, distance) {
+  if (!isHorizontalSwipe(dx, dy, distance)) return null;
   return dx < 0 ? 'left' : 'right';
 }
 
 function swipeTarget(gesture) {
-  const direction = swipeDirection(gesture);
+  const direction = swipeDirection(gesture, TAB_SWITCH_DISTANCE);
   if (!direction) return null;
   return direction === 'left' ? 'Week' : 'Sleep';
 }
@@ -34,7 +35,7 @@ function changeWeek(state, delta) {
 
 function navigationAfterSwipe(state, origin, gesture) {
   if (state.tab === 'Week' && origin === 'chart') {
-    const direction = swipeDirection(gesture);
+    const direction = swipeDirection(gesture, WEEK_SWITCH_DISTANCE);
     if (!direction) return state;
     return changeWeek(state, direction === 'right' ? -1 : 1);
   }
