@@ -83,7 +83,7 @@ export default function Week({
   }
 
   return (
-    <ScrollView ref={scroll} contentContainerStyle={s.scrollContent}>
+    <ScrollView ref={scroll} contentContainerStyle={s.scrollContent} showsVerticalScrollIndicator={false}>
       <Pressable
         style={s.root}
         accessible={false}
