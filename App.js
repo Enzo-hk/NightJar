@@ -5,18 +5,35 @@ import * as store from './src/storage/sessions';
 import Sleep from './src/screens/Sleep';
 import Week from './src/screens/Week';
 import { colors as c } from './src/theme';
-const { shouldCaptureTabSwipe, swipeTarget } = require('./src/navigation/tabSwipe');
+const { shouldCaptureTabSwipe, selectTab, changeWeek, navigationAfterSwipe } = require('./src/navigation/tabSwipe');
 
 function Main() {
   const [rows, setRows] = useState([]),
     [ready, setReady] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(false),
-    [tab, setTab] = useState('Sleep'),
-    [selectedDay, setSelectedDay] = useState(null),
+    [navigation, setNavigation] = useState({
+      tab: 'Sleep',
+      offset: 0,
+      selectedDay: null
+    }),
     [now, setNow] = useState(Date.now());
+  const { tab, offset, selectedDay } = navigation;
   const lock = useRef(false);
-  const tabSwipe = useMemo(() => {
+  const swipeOrigin = useRef('tab');
+
+  function setSelectedDay(update) {
+    setNavigation(state => {
+      const date = typeof update === 'function' ? update(state.selectedDay) : update;
+      return date === state.selectedDay ? state : { ...state, selectedDay: date };
+    });
+  }
+
+  function markChartSwipe() {
+    swipeOrigin.current = 'chart';
+  }
+
+  const horizontalSwipe = useMemo(() => {
     let hadMultipleTouches = false;
     let startedVertically = false;
 
@@ -25,6 +42,8 @@ function Main() {
         if (gesture.numberActiveTouches === 1) {
           hadMultipleTouches = false;
           startedVertically = false;
+          // The chart's start-capture handler can override this for the same touch.
+          swipeOrigin.current = 'tab';
         } else {
           hadMultipleTouches = true;
         }
@@ -45,11 +64,9 @@ function Main() {
       },
       onPanResponderRelease: (_, gesture) => {
         if (hadMultipleTouches) return;
-        const target = swipeTarget(gesture);
-        if (target) {
-          setSelectedDay(null);
-          setTab(target);
-        }
+        const origin = swipeOrigin.current;
+        const { dx, dy } = gesture;
+        setNavigation(state => navigationAfterSwipe(state, origin, { dx, dy }));
       }
     });
   }, []);
@@ -102,7 +119,7 @@ function Main() {
   return (
     <SafeAreaView style={s.root}>
       <StatusBar barStyle="light-content" backgroundColor="#000" />
-      <View style={s.content} {...(ready && !error ? tabSwipe.panHandlers : {})}>
+      <View style={s.content} {...(ready && !error ? horizontalSwipe.panHandlers : {})}>
         {error || !ready ? (
           <View style={s.center}>
             <Text style={s.text}>
@@ -128,6 +145,9 @@ function Main() {
         ) : (
           <Week
             sessions={rows}
+            offset={offset}
+            onChangeWeek={delta => setNavigation(state => changeWeek(state, delta))}
+            onChartTouchStart={markChartSwipe}
             selectedDay={selectedDay}
             setSelectedDay={setSelectedDay}
             now={now}
@@ -143,10 +163,7 @@ function Main() {
             key={t}
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === t }}
-            onPress={() => {
-              setSelectedDay(null);
-              setTab(t);
-            }}
+            onPress={() => setNavigation(state => selectTab(state, t))}
             style={[s.tab, tab === t && { backgroundColor: '#38383D' }]}
           >
             <Text style={[s.text, { color: tab === t ? c.text : c.muted }]}>

@@ -4,8 +4,10 @@ import { colors as c } from '../theme';
 const { week, toggleDaySelection, weekSummary } = require('../domain/sleep');
 const duration = ms => `${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m`;
 
-export default function Week({ sessions, now, busy, onRemove, onEdit, selectedDay, setSelectedDay }) {
-  const [offset, setOffset] = useState(0);
+export default function Week({
+  sessions, now, busy, onRemove, onEdit, offset, onChangeWeek,
+  onChartTouchStart, selectedDay, setSelectedDay
+}) {
   const [editing, setEditing] = useState(null);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -13,10 +15,6 @@ export default function Week({ sessions, now, busy, onRemove, onEdit, selectedDa
   const { total, selected, ms } = weekSummary(days, selectedDay);
   const max = Math.max(12, ...days.map(d => Math.ceil(d.ms / 3600000)));
   const clearSelection = () => setSelectedDay(null);
-  const changeWeek = delta => {
-    clearSelection();
-    setOffset(value => Math.min(0, value + delta));
-  };
   const start = days[0].date,
     end = new Date(days[6].date);
   end.setDate(end.getDate() + 1);
@@ -31,36 +29,21 @@ export default function Week({ sessions, now, busy, onRemove, onEdit, selectedDa
         onPress={clearSelection}
       >
         <Text style={s.heading}>Your week</Text>
-        <View style={s.row}>
-          <Pressable
-            accessibilityLabel="Previous week"
-            onPress={() => changeWeek(-1)}
-            style={s.nav}
-          >
-            <Text style={s.link}>‹</Text>
-          </Pressable>
-          <Text style={s.label}>
-            {start.toLocaleDateString()} – {days[6].date.toLocaleDateString()}
-          </Text>
-          <Pressable
-            accessibilityLabel="Next week"
-            disabled={offset === 0}
-            onPress={() => changeWeek(1)}
-            style={s.nav}
-          >
-            <Text style={[s.link, offset === 0 && { opacity: .3 }]}>›</Text>
-          </Pressable>
-        </View>
         <Text style={s.label}>
           {selected
-            ? selected.date.toLocaleDateString('en', { weekday: 'long', month: 'short', day: 'numeric' }) +
-              (selected.count ? '' : ' · No recording')
+            ? (selected.count ? 'Daily sleep' : 'No recording')
             : 'Average per recorded day'}
         </Text>
         <Text style={s.big} accessibilityLiveRegion="polite">
           {ms === null ? '—' : duration(ms)}
         </Text>
-        <View style={s.chart}>
+        <View
+          style={s.chart}
+          onStartShouldSetResponderCapture={() => {
+            onChartTouchStart();
+            return false;
+          }}
+        >
           <View style={s.axis}>
             {[max, max / 2, 0].map(n => (
               <Text key={n} style={s.small}>{n}h</Text>
@@ -95,6 +78,28 @@ export default function Week({ sessions, now, busy, onRemove, onEdit, selectedDa
               </Pressable>
             );
           })}
+        </View>
+        <View style={s.row}>
+          <Pressable
+            accessibilityLabel="Previous week"
+            onPress={() => onChangeWeek(-1)}
+            style={s.nav}
+          >
+            <Text style={s.link}>‹</Text>
+          </Pressable>
+          <Text style={s.date} accessibilityLiveRegion="polite">
+            {selected
+              ? selected.date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+              : `${start.toLocaleDateString()} – ${days[6].date.toLocaleDateString()}`}
+          </Text>
+          <Pressable
+            accessibilityLabel="Next week"
+            disabled={offset === 0}
+            onPress={() => onChangeWeek(1)}
+            style={s.nav}
+          >
+            <Text style={[s.link, offset === 0 && { opacity: .3 }]}>›</Text>
+          </Pressable>
         </View>
         <Text style={s.label}>Total · {duration(total)}</Text>
         <Text style={s.sub}>Sessions</Text>
@@ -215,6 +220,12 @@ const s = StyleSheet.create({
   label: {
     color: c.muted,
     fontSize: 14
+  },
+  date: {
+    flex: 1,
+    textAlign: 'center',
+    color: c.text,
+    fontSize: 15
   },
   big: {
     color: c.text,

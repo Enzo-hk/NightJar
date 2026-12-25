@@ -10,12 +10,43 @@ function shouldCaptureTabSwipe({ dx, dy, numberActiveTouches }) {
   return numberActiveTouches === 1 && isHorizontalSwipe(dx, dy, CAPTURE_DISTANCE);
 }
 
-function swipeTarget({ dx, dy }) {
+function swipeDirection({ dx, dy }) {
   if (!isHorizontalSwipe(dx, dy, SWITCH_DISTANCE)) return null;
-  return dx < 0 ? 'Week' : 'Sleep';
+  return dx < 0 ? 'left' : 'right';
+}
+
+function swipeTarget(gesture) {
+  const direction = swipeDirection(gesture);
+  if (!direction) return null;
+  return direction === 'left' ? 'Week' : 'Sleep';
+}
+
+function selectTab(state, tab) {
+  if (state.tab !== tab) return { tab, offset: 0, selectedDay: null };
+  return state.selectedDay === null ? state : { ...state, selectedDay: null };
+}
+
+function changeWeek(state, delta) {
+  const offset = Math.min(0, state.offset + delta);
+  if (offset === state.offset) return state;
+  return { ...state, offset, selectedDay: null };
+}
+
+function navigationAfterSwipe(state, origin, gesture) {
+  if (state.tab === 'Week' && origin === 'chart') {
+    const direction = swipeDirection(gesture);
+    if (!direction) return state;
+    return changeWeek(state, direction === 'right' ? -1 : 1);
+  }
+
+  const tab = swipeTarget(gesture);
+  return tab && tab !== state.tab ? selectTab(state, tab) : state;
 }
 
 module.exports = {
   shouldCaptureTabSwipe,
-  swipeTarget
+  swipeTarget,
+  selectTab,
+  changeWeek,
+  navigationAfterSwipe
 };
