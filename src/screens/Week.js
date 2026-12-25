@@ -1,6 +1,7 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, TextInput, Alert, Animated } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, Alert, Animated } from 'react-native';
 import { colors as c } from '../theme';
+import SessionEditor from '../components/SessionEditor';
 const { week, toggleDaySelection, weekSummary, weekChartScale } = require('../domain/sleep');
 const duration = ms => `${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m`;
 const CHART_HEIGHT = 190;
@@ -29,8 +30,6 @@ export default function Week({
       scroll.current?.scrollTo({ y: 0, animated: false });
     }
   }, [isVisible]);
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
   const days = week(sessions, new Date(now), offset);
   const { total, selected, ms } = weekSummary(days, selectedDay);
   const clearSelection = () => setSelectedDay(null);
@@ -101,155 +100,126 @@ export default function Week({
   }
 
   return (
-    <ScrollView ref={scroll} contentContainerStyle={s.scrollContent} showsVerticalScrollIndicator={false}>
-      <Pressable
-        style={s.root}
-        accessible={false}
-        focusable={false}
-        onPress={clearSelection}
-      >
-        <Text style={s.heading}>Your week</Text>
-        <Text style={s.label}>
-          {selected
-            ? (selected.count ? 'Daily sleep' : 'No recording')
-            : 'Average per recorded day'}
-        </Text>
-        <Text style={s.big} accessibilityLiveRegion="polite">
-          {ms === null ? '—' : duration(ms)}
-        </Text>
-        <View
-          style={s.chartViewport}
-          onLayout={event => {
-            const width = event.nativeEvent.layout.width;
-            setChartWidth(width);
-            onChartLayout(width);
-          }}
-          onStartShouldSetResponderCapture={() => {
-            onChartTouchStart();
-            return false;
-          }}
+    <>
+      <ScrollView ref={scroll} contentContainerStyle={s.scrollContent} showsVerticalScrollIndicator={false}>
+        <Pressable
+          style={s.root}
+          accessible={false}
+          focusable={false}
+          onPress={clearSelection}
         >
-          {chartWidth > 0 ? (
-            <Animated.View style={[s.chartTrack, {
-              width: chartWidth * 3,
-              transform: [{ translateX: chartTranslate }]
-            }]}>
-              {renderChart(offset - 1, false)}
-              {renderChart(offset, true)}
-              {offset < 0
-                ? renderChart(offset + 1, false)
-                : <View style={{ width: chartWidth }} />}
-            </Animated.View>
-          ) : renderChart(offset, true)}
-        </View>
-        <View style={s.row}>
-          <Pressable
-            accessibilityLabel="Previous week"
-            onPress={() => onChangeWeek(-1)}
-            style={s.nav}
-          >
-            <Text style={s.link}>‹</Text>
-          </Pressable>
-          <Text style={s.date} accessibilityLiveRegion="polite">
+          <Text style={s.heading}>Your week</Text>
+          <Text style={s.label}>
             {selected
-              ? selected.date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
-              : `${start.toLocaleDateString()} – ${days[6].date.toLocaleDateString()}`}
+              ? (selected.count ? 'Daily sleep' : 'No recording')
+              : 'Average per recorded day'}
           </Text>
-          <Pressable
-            accessibilityLabel="Next week"
-            disabled={offset === 0}
-            onPress={() => onChangeWeek(1)}
-            style={s.nav}
+          <Text style={s.big} accessibilityLiveRegion="polite">
+            {ms === null ? '—' : duration(ms)}
+          </Text>
+          <View
+            style={s.chartViewport}
+            onLayout={event => {
+              const width = event.nativeEvent.layout.width;
+              setChartWidth(width);
+              onChartLayout(width);
+            }}
+            onStartShouldSetResponderCapture={() => {
+              onChartTouchStart();
+              return false;
+            }}
           >
-            <Text style={[s.link, offset === 0 && { opacity: .3 }]}>›</Text>
-          </Pressable>
-        </View>
-        <Text style={s.label}>Total · {duration(total)}</Text>
-        <Text style={s.sub}>Sessions</Text>
-        {!rows.length && (
-          <Text style={s.label}>No sleep recorded this week.</Text>
-        )}
-        {rows.map(r => (
-          <View key={r.id} style={s.session}>
-            <Text style={s.text}>
-              {new Date(r.end).toLocaleDateString()} · {duration(r.end - r.start)}
+            {chartWidth > 0 ? (
+              <Animated.View style={[s.chartTrack, {
+                width: chartWidth * 3,
+                transform: [{ translateX: chartTranslate }]
+              }]}>
+                {renderChart(offset - 1, false)}
+                {renderChart(offset, true)}
+                {offset < 0
+                  ? renderChart(offset + 1, false)
+                  : <View style={{ width: chartWidth }} />}
+              </Animated.View>
+            ) : renderChart(offset, true)}
+          </View>
+          <View style={s.row}>
+            <Pressable
+              accessibilityLabel="Previous week"
+              onPress={() => onChangeWeek(-1)}
+              style={s.nav}
+            >
+              <Text style={s.link}>‹</Text>
+            </Pressable>
+            <Text style={s.date} accessibilityLiveRegion="polite">
+              {selected
+                ? selected.date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+                : `${start.toLocaleDateString()} – ${days[6].date.toLocaleDateString()}`}
             </Text>
-            <Text style={s.small}>
-              {new Date(r.start).toLocaleString()} – {new Date(r.end).toLocaleString()}
-            </Text>
-            <View style={s.row}>
-              <Pressable
-                disabled={busy}
-                onPress={() => {
-                  clearSelection();
-                  setEditing(r.id);
-                  setFrom(new Date(r.start).toISOString());
-                  setTo(new Date(r.end).toISOString());
-                }}
-              >
-                <Text style={s.link}>Edit</Text>
-              </Pressable>
-              <Pressable
-                disabled={busy}
-                onPress={() => {
-                  clearSelection();
-                  Alert.alert('Delete session?', 'This cannot be undone.', [
-                    { text: 'Cancel' },
-                    {
-                      text: 'Delete',
-                      style: 'destructive',
-                      onPress: () => onRemove(r.id)
-                    }
-                  ]);
-                }}
-              >
-                <Text style={s.link}>Delete</Text>
-              </Pressable>
-            </View>
-            {editing === r.id && (
-              <View style={{ gap: 10 }}>
-                <Text style={s.small}>Start and end (ISO 8601, UTC)</Text>
-                <TextInput
-                  accessibilityLabel="Start timestamp"
-                  onPressIn={clearSelection}
-                  onFocus={clearSelection}
-                  style={s.input}
-                  value={from}
-                  onChangeText={setFrom}
-                  autoCapitalize="none"
-                />
-                <TextInput
-                  accessibilityLabel="End timestamp"
-                  onPressIn={clearSelection}
-                  onFocus={clearSelection}
-                  style={s.input}
-                  value={to}
-                  onChangeText={setTo}
-                  autoCapitalize="none"
-                />
+            <Pressable
+              accessibilityLabel="Next week"
+              disabled={offset === 0}
+              onPress={() => onChangeWeek(1)}
+              style={s.nav}
+            >
+              <Text style={[s.link, offset === 0 && { opacity: .3 }]}>›</Text>
+            </Pressable>
+          </View>
+          <Text style={s.label}>Total · {duration(total)}</Text>
+          <Text style={s.sub}>Sessions</Text>
+          {!rows.length && (
+            <Text style={s.label}>No sleep recorded this week.</Text>
+          )}
+          {rows.map(r => (
+            <View key={r.id} style={s.session}>
+              <Text style={s.text}>
+                {new Date(r.end).toLocaleDateString()} · {duration(r.end - r.start)}
+              </Text>
+              <Text style={s.small}>
+                {new Date(r.start).toLocaleString()} – {new Date(r.end).toLocaleString()}
+              </Text>
+              <View style={s.row}>
                 <Pressable
                   disabled={busy}
-                  onPress={async () => {
-                    clearSelection();
-                    if (await onEdit(r.id, Date.parse(from), Date.parse(to))) setEditing(null);
-                  }}
-                >
-                  <Text style={s.link}>Save changes</Text>
-                </Pressable>
-                <Pressable
                   onPress={() => {
                     clearSelection();
-                    setEditing(null);
+                    setEditing(r);
                   }}
                 >
-                  <Text style={s.link}>Cancel</Text>
+                  <Text style={s.link}>Edit</Text>
+                </Pressable>
+                <Pressable
+                  disabled={busy}
+                  onPress={() => {
+                    clearSelection();
+                    Alert.alert('Delete session?', 'This cannot be undone.', [
+                      { text: 'Cancel' },
+                      {
+                        text: 'Delete',
+                        style: 'destructive',
+                        onPress: () => onRemove(r.id)
+                      }
+                    ]);
+                  }}
+                >
+                  <Text style={s.link}>Delete</Text>
                 </Pressable>
               </View>
-            )}
-          </View>
-        ))}
-      </Pressable>
-    </ScrollView>
+            </View>
+          ))}
+        </Pressable>
+      </ScrollView>
+      {editing && (
+        <SessionEditor
+          key={editing.id}
+          session={editing}
+          busy={busy}
+          onCancel={() => setEditing(null)}
+          onSave={async (start, end) => {
+            if (await onEdit(editing.id, start, end)) setEditing(null);
+          }}
+        />
+      )}
+    </>
   );
 }
 
@@ -369,12 +339,5 @@ const s = StyleSheet.create({
   text: {
     color: c.text,
     fontSize: 16
-  },
-  input: {
-    color: c.text,
-    borderColor: c.muted,
-    borderWidth: 1,
-    padding: 10,
-    borderRadius: 8
   }
 });

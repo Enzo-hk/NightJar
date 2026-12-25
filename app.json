@@ -16,7 +16,8 @@
       "bundleIdentifier": "com.nightjar.sleep"
     },
     "plugins": [
-      "expo-sqlite"
+      "expo-sqlite",
+      "@react-native-community/datetimepicker"
     ],
     "icon": "./assets/icon.png",
     "owner": "enzo-hk",
