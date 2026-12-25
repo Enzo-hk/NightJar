@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useLayoutEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useLayoutEffect, useCallback } from 'react';
 import { View, Text, Pressable, StatusBar, AppState, Alert, StyleSheet, PanResponder, TextInput, Animated, AccessibilityInfo, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as store from './src/storage/sessions';
@@ -6,7 +6,8 @@ import Sleep from './src/screens/Sleep';
 import Week from './src/screens/Week';
 import { colors as c } from './src/theme';
 const { timerState } = require('./src/domain/sleep');
-const { shouldCaptureTabSwipe, selectTab, changeWeek, navigationAfterSwipe, tabPosition, dragPosition, settlePosition } = require('./src/navigation/tabSwipe');
+const { shouldCaptureTabSwipe, startsVertically, previewTab, previewWeekDelta } = require('./src/navigation/tabSwipe');
+const { createSwipeMotion } = require('./src/navigation/swipeMotion');
 
 function Main() {
   const [rows, setRows] = useState([]),
@@ -25,7 +26,9 @@ function Main() {
   const currentNavigation = useRef(navigation);
   const tabProgress = useRef(new Animated.Value(0)).current;
   const chartProgress = useRef(new Animated.Value(0)).current;
-  const settling = useRef(false);
+  const [visualTab, setVisualTab] = useState('Sleep');
+  const [visualWeekDelta, setVisualWeekDelta] = useState(0);
+  const renderedNavigation = useRef(navigation);
   const reduceMotion = useRef(false);
   const { width: windowWidth } = useWindowDimensions();
   const [measuredWidth, setMeasuredWidth] = useState(0);
@@ -37,18 +40,37 @@ function Main() {
     widths.current.tab = pageWidth;
   }, [pageWidth]);
 
+  const commitNavigation = useCallback(next => {
+    currentNavigation.current = next;
+    setNavigation(next);
+  }, []);
+
+  const motion = useMemo(() => createSwipeMotion({
+    values: { tab: tabProgress, chart: chartProgress },
+    spring: Animated.spring,
+    getNavigation: () => currentNavigation.current,
+    commitNavigation,
+    reduceMotion: () => reduceMotion.current
+  }), [tabProgress, chartProgress, commitNavigation]);
+
   useLayoutEffect(() => {
-    const previous = currentNavigation.current;
-    currentNavigation.current = navigation;
-    if (previous.offset !== navigation.offset || previous.tab !== navigation.tab) {
-      chartProgress.setValue(0);
-      tabProgress.setValue(tabPosition(navigation.tab));
-      settling.current = false;
+    const previous = renderedNavigation.current;
+    renderedNavigation.current = navigation;
+    motion.syncNavigation(previous, navigation);
+    if (previous.tab !== navigation.tab) setVisualTab(navigation.tab);
+    if (previous.tab !== navigation.tab || previous.offset !== navigation.offset) {
+      setVisualWeekDelta(0);
     }
-  }, [navigation, chartProgress, tabProgress]);
+  }, [navigation, motion]);
 
   useEffect(() => {
     let mounted = true;
+    const tabListener = tabProgress.addListener(({ value }) => {
+      if (mounted) setVisualTab(motion.isBusy('tab') ? previewTab(value) : currentNavigation.current.tab);
+    });
+    const chartListener = chartProgress.addListener(({ value }) => {
+      if (mounted) setVisualWeekDelta(motion.isBusy('chart') ? previewWeekDelta(value) : 0);
+    });
     AccessibilityInfo.isReduceMotionEnabled().then(value => {
       if (mounted) reduceMotion.current = value;
     }).catch(() => {});
@@ -58,68 +80,25 @@ function Main() {
     return () => {
       mounted = false;
       subscription.remove();
-      tabProgress.stopAnimation();
-      chartProgress.stopAnimation();
+      tabProgress.removeListener(tabListener);
+      chartProgress.removeListener(chartListener);
+      motion.dispose();
     };
-  }, [tabProgress, chartProgress]);
-
-  function settle(origin, next) {
-    if (settling.current) return;
-    const current = currentNavigation.current;
-    const animated = origin === 'chart' ? chartProgress : tabProgress;
-    const target = settlePosition(current, next, origin);
-    const changed = current !== next;
-    const navigated = current.tab !== next.tab || current.offset !== next.offset;
-
-    if (reduceMotion.current) {
-      animated.setValue(origin === 'chart' ? 0 : target);
-      if (changed) setNavigation(next);
-      return;
-    }
-
-    settling.current = true;
-    Animated.spring(animated, {
-      toValue: target,
-      stiffness: 280,
-      damping: 30,
-      mass: 1,
-      overshootClamping: true,
-      useNativeDriver: true
-    }).start(({ finished }) => {
-      if (!finished) {
-        settling.current = false;
-        return;
-      }
-      if (changed) setNavigation(next);
-      // The layout effect resets the chart track after its new week renders.
-      if (!navigated) settling.current = false;
-    });
-  }
+  }, [tabProgress, chartProgress, motion]);
 
   function navigateTab(nextTab) {
-    if (settling.current) return;
-    const current = currentNavigation.current;
-    const next = selectTab(current, nextTab);
-    if (nextTab === current.tab) {
-      if (next !== current) setNavigation(next);
-      return;
-    }
-    settle('tab', next);
+    motion.navigateTab(nextTab);
   }
 
   function navigateWeek(delta) {
-    if (settling.current) return;
-    const current = currentNavigation.current;
-    const next = changeWeek(current, delta);
-    if (next !== current) settle('chart', next);
+    motion.navigateWeek(delta);
   }
 
   function setSelectedDay(update) {
-    if (settling.current) return;
-    setNavigation(state => {
-      const date = typeof update === 'function' ? update(state.selectedDay) : update;
-      return date === state.selectedDay ? state : { ...state, selectedDay: date };
-    });
+    if (motion.isBusy()) return;
+    const state = currentNavigation.current;
+    const date = typeof update === 'function' ? update(state.selectedDay) : update;
+    if (date !== state.selectedDay) commitNavigation({ ...state, selectedDay: date });
   }
 
   function markChartSwipe() {
@@ -129,12 +108,19 @@ function Main() {
   const horizontalSwipe = useMemo(() => {
     let hadMultipleTouches = false;
     let startedVertically = false;
+    let capture = null;
+    let drag = null;
+
+    const timestamp = event => event.nativeEvent.timestamp ?? Date.now();
+    const gestureOrigin = () => swipeOrigin.current === 'chart' &&
+      currentNavigation.current.tab === 'Week' && !motion.isBusy('tab') ? 'chart' : 'tab';
 
     return PanResponder.create({
       onStartShouldSetPanResponderCapture: (_, gesture) => {
         if (gesture.numberActiveTouches === 1) {
           hadMultipleTouches = false;
           startedVertically = false;
+          capture = null;
           // The chart's start-capture handler can override this for the same touch.
           swipeOrigin.current = 'tab';
         } else {
@@ -142,39 +128,42 @@ function Main() {
         }
         return false;
       },
-      onMoveShouldSetPanResponderCapture: (_, gesture) => {
-        if (Math.abs(gesture.dy) >= 12 && Math.abs(gesture.dy) >= Math.abs(gesture.dx)) {
-          startedVertically = true;
-        }
-
-        return !settling.current &&
+      onMoveShouldSetPanResponderCapture: (event, gesture) => {
+        if (startsVertically(gesture)) startedVertically = true;
+        const origin = gestureOrigin();
+        const canCapture = motion.canStart(origin) &&
           !startedVertically &&
           !hadMultipleTouches &&
           !TextInput.State.currentlyFocusedInput() &&
-          shouldCaptureTabSwipe(gesture);
+          shouldCaptureTabSwipe(gesture) && widths.current[origin] > 0;
+        if (canCapture) {
+          capture = {
+            origin, timestamp: timestamp(event),
+            dx: gesture.dx, dy: gesture.dy, vx: gesture.vx, vy: gesture.vy
+          };
+        }
+        return canCapture;
+      },
+      onPanResponderGrant: (event, gesture) => {
+        const initial = capture || { ...gesture, origin: gestureOrigin(), timestamp: timestamp(event) };
+        drag = motion.begin(initial.origin, initial, widths.current[initial.origin], initial.timestamp);
       },
       onPanResponderStart: (_, gesture) => {
         if (gesture.numberActiveTouches > 1) hadMultipleTouches = true;
       },
-      onPanResponderMove: (_, gesture) => {
-        if (hadMultipleTouches || settling.current || reduceMotion.current) return;
-        const origin = swipeOrigin.current;
-        const animated = origin === 'chart' ? chartProgress : tabProgress;
-        animated.setValue(dragPosition(
-          currentNavigation.current, origin, gesture.dx, widths.current[origin]
-        ));
+      onPanResponderMove: (event, gesture) => {
+        if (!hadMultipleTouches) motion.move(drag, gesture, timestamp(event));
       },
-      onPanResponderRelease: (_, gesture) => {
-        const origin = swipeOrigin.current;
-        const current = currentNavigation.current;
-        const next = hadMultipleTouches
-          ? current
-          : navigationAfterSwipe(current, origin, gesture);
-        settle(origin, next);
+      onPanResponderRelease: (event, gesture) => {
+        motion.end(drag, gesture, timestamp(event), hadMultipleTouches);
+        drag = null;
       },
-      onPanResponderTerminate: () => settle(swipeOrigin.current, currentNavigation.current)
+      onPanResponderTerminate: (event, gesture) => {
+        motion.end(drag, gesture, timestamp(event), true);
+        drag = null;
+      }
     });
-  }, []);
+  }, [motion]);
   const { active, action } = timerState(rows, now);
 
   async function load() {
@@ -273,6 +262,7 @@ function Main() {
               <Week
                 sessions={rows}
                 offset={offset}
+                previewOffset={Math.min(0, offset + visualWeekDelta)}
                 onChangeWeek={navigateWeek}
                 chartProgress={chartProgress}
                 onChartLayout={width => { widths.current.chart = width; }}
@@ -296,9 +286,9 @@ function Main() {
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === t }}
             onPress={() => navigateTab(t)}
-            style={[s.tab, tab === t && { backgroundColor: '#38383D' }]}
+            style={[s.tab, visualTab === t && { backgroundColor: '#38383D' }]}
           >
-            <Text style={[s.text, { color: tab === t ? c.text : c.muted }]}>
+            <Text style={[s.text, { color: visualTab === t ? c.text : c.muted }]}>
               {t}
             </Text>
           </Pressable>
@@ -354,3 +344,4 @@ const s = StyleSheet.create({
     borderRadius: 40
   }
 });
+

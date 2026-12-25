@@ -13,7 +13,7 @@ const CHART_GAP = 5;
 const AXIS_LABEL_HEIGHT = 14;
 
 export default function Week({
-  sessions, now, busy, onRemove, onEdit, offset, onChangeWeek,
+  sessions, now, busy, onRemove, onEdit, offset, previewOffset = offset, onChangeWeek,
   onChartTouchStart, selectedDay, setSelectedDay, chartProgress, onChartLayout, isVisible
 }) {
   const [editing, setEditing] = useState(null);
@@ -31,17 +31,19 @@ export default function Week({
     }
   }, [isVisible]);
   const recorded = sessions.filter(r => r.end !== null && r.end <= now);
-  const days = week(recorded, new Date(now), offset);
-  const { total, selected, ms } = weekSummary(days, selectedDay);
+  const previewing = previewOffset !== offset;
+  const days = week(recorded, new Date(now), previewOffset);
+  const { total, selected, ms } = weekSummary(days, previewing ? null : selectedDay);
   const clearSelection = () => setSelectedDay(null);
   const start = days[0].date,
     end = new Date(days[6].date);
   end.setDate(end.getDate() + 1);
   // Future weeks cannot be opened. Keep misdated records reachable for repair.
-  const rows = sessions.filter(r => r.end !== null && r.end >= +start && (offset === 0 || r.end < +end));
+  const rows = sessions.filter(r => r.end !== null && r.end >= +start && (previewOffset === 0 || r.end < +end));
 
   function renderChart(chartOffset, interactive) {
-    const chartDays = interactive ? days : week(recorded, new Date(now), chartOffset);
+    const chartDays = week(recorded, new Date(now), chartOffset);
+    const hasSelection = interactive && chartDays.some(d => +d.date === selectedDay);
     const { max, ticks } = weekChartScale(chartDays);
     const tickY = hours => (1 - hours / max) * CHART_PLOT_HEIGHT;
     // Keep every gridline, but thin out labels if the scale becomes crowded.
@@ -87,7 +89,7 @@ export default function Week({
                     height: `${d.ms / 3600000 / max * 100}%`,
                     backgroundColor: c.accent,
                     borderRadius: 5,
-                    opacity: interactive && selected && !isSelected ? .4 : 1
+                    opacity: hasSelection && !isSelected ? .4 : 1
                   }}
                 />
               </View>
@@ -147,6 +149,7 @@ export default function Week({
           <View style={s.row}>
             <Pressable
               accessibilityLabel="Previous week"
+              disabled={previewing}
               onPress={() => onChangeWeek(-1)}
               style={s.nav}
             >
@@ -159,11 +162,11 @@ export default function Week({
             </Text>
             <Pressable
               accessibilityLabel="Next week"
-              disabled={offset === 0}
+              disabled={previewing || previewOffset === 0}
               onPress={() => onChangeWeek(1)}
               style={s.nav}
             >
-              <Text style={[s.link, offset === 0 && { opacity: .3 }]}>›</Text>
+              <Text style={[s.link, previewOffset === 0 && { opacity: .3 }]}>›</Text>
             </Pressable>
           </View>
           <Text style={s.label}>Total · {duration(total)}</Text>
@@ -181,7 +184,7 @@ export default function Week({
               </Text>
               <View style={s.row}>
                 <Pressable
-                  disabled={busy}
+                  disabled={busy || previewing}
                   onPress={() => {
                     clearSelection();
                     setEditing(r);
@@ -190,7 +193,7 @@ export default function Week({
                   <Text style={s.link}>Edit</Text>
                 </Pressable>
                 <Pressable
-                  disabled={busy}
+                  disabled={busy || previewing}
                   onPress={() => {
                     clearSelection();
                     Alert.alert('Delete session?', 'This cannot be undone.', [
@@ -344,3 +347,4 @@ const s = StyleSheet.create({
     fontSize: 16
   }
 });
+
