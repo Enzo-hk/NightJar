@@ -17,12 +17,12 @@ const displayTime = ms => new Date(ms).toLocaleTimeString(undefined, {
 });
 const duration = ms => `${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m`;
 
-export default function SessionEditor({ session, busy, onCancel, onSave }) {
+export default function SessionEditor({ session, sessions, busy, onCancel, onSave }) {
   const [draft, setDraft] = useState({ start: session.start, end: session.end });
   const [picker, setPicker] = useState(null);
   const [picked, setPicked] = useState(null);
   const insets = useSafeAreaInsets();
-  const error = sessionEditError(draft.start, draft.end);
+  const error = sessionEditError(draft.start, draft.end, sessions, session.id);
 
   function updatePart(endpoint, part, value) {
     setDraft(current => ({
@@ -280,6 +280,7 @@ const s = StyleSheet.create({
     fontVariant: ['tabular-nums']
   },
   error: {
+    flexShrink: 1,
     color: '#FFB4AB',
     fontSize: 14
   },

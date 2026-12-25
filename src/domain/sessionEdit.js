@@ -15,9 +15,17 @@ function replaceDatePart(timestamp, picked, part) {
   return next.getTime();
 }
 
-function sessionEditError(start, end) {
+function sessionEditError(start, end, sessions = [], editedId) {
   if (!Number.isFinite(start) || !Number.isFinite(end)) return 'Choose valid dates and times.';
   if (end <= start) return 'End must be after start.';
+  for (const other of sessions) {
+    if (editedId !== undefined && other.id === editedId) continue;
+    if (other.start >= end) continue;
+    if (other.end === null) return 'Overlaps the active session. Choose an earlier end.';
+    if (other.end > start && other.end > other.start) {
+      return 'Overlaps another session. Adjust the start or end.';
+    }
+  }
   return null;
 }
 

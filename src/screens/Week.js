@@ -212,6 +212,7 @@ export default function Week({
         <SessionEditor
           key={editing.id}
           session={editing}
+          sessions={sessions}
           busy={busy}
           onCancel={() => setEditing(null)}
           onSave={async (start, end) => {

@@ -1,4 +1,6 @@
 import * as SQLite from 'expo-sqlite';
+import { sessionEditError } from '../domain/sessionEdit.js';
+
 let opening;
 async function db() {
   if (!opening) opening = (async () => {
@@ -41,9 +43,15 @@ export async function remove(id) {
 }
 
 export async function edit(id, start, end) {
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) throw new Error('Invalid dates');
-  await (await db()).runAsync(
-    'UPDATE sessions SET start=?,end=? WHERE id=? AND end IS NOT NULL',
-    start, end, id
-  );
+  await (await db()).withExclusiveTransactionAsync(async tx => {
+    const sessions = await tx.getAllAsync('SELECT id, start, end FROM sessions');
+    const error = sessionEditError(start, end, sessions, id);
+    if (error) throw new Error(error);
+
+    const result = await tx.runAsync(
+      'UPDATE sessions SET start=?,end=? WHERE id=? AND end IS NOT NULL',
+      start, end, id
+    );
+    if (result.changes !== 1) throw new Error('This session is no longer available to edit.');
+  });
 }

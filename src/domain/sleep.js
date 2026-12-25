@@ -17,18 +17,25 @@ function week(sessions, now = new Date(), offset = 0) {
   const monday = new Date(now);
   monday.setHours(0, 0, 0, 0);
   monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7 + offset * 7);
-  return Array.from({ length: 7 }, (_, i) => {
+  const days = Array.from({ length: 7 }, (_, i) => {
     const date = new Date(monday);
     date.setDate(date.getDate() + i);
-    const rows = sessions.filter(
-      s => s.end !== null && dayKey(new Date(s.end)) === dayKey(date)
-    );
-    return {
-      date,
-      ms: rows.reduce((sum, s) => sum + elapsed(s.start, s.end), 0),
-      count: rows.length
-    };
+    return { date, ms: 0, count: 0 };
   });
+  const byDate = new Map(days.map(day => [dayKey(day.date), day]));
+  // Count shared time once, even when an earlier recording ended last week.
+  const completed = sessions.filter(s => s.end !== null)
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+  let coveredUntil = -Infinity;
+  for (const { start, end } of completed) {
+    const day = byDate.get(dayKey(new Date(end)));
+    if (day) {
+      day.ms += elapsed(Math.max(start, coveredUntil), end);
+      day.count++;
+    }
+    coveredUntil = Math.max(coveredUntil, end);
+  }
+  return days;
 }
 
 function weekChartScale(days) {

@@ -32,8 +32,8 @@ test('multiple sessions sum and previous week works', () => {
     start: end - 3600000,
     end
   }, {
-    start: end - 7200000,
-    end
+    start: end - 10800000,
+    end: end - 3600000
   }], new Date(2026, 11, 22), -1);
   assert.equal(days[1].ms, 10800000);
 });
@@ -45,7 +45,7 @@ test('select a recorded day to show its combined sleep duration instead of the a
   const days = week([
     { start: monday - 6 * hour, end: monday },
     { start: tuesday - 8 * hour, end: tuesday },
-    { start: tuesday - hour, end: tuesday }
+    { start: tuesday + 4 * hour, end: tuesday + 5 * hour }
   ], new Date(tuesday));
 
   const average = weekSummary(days, null);
@@ -61,6 +61,35 @@ test('select a recorded day to show its combined sleep duration instead of the a
   const deselected = toggleDaySelection(second, +days[1].date);
   assert.equal(deselected, null);
   assert.equal(weekSummary(days, deselected).ms, average.ms);
+});
+
+test('overlapping history counts each instant once without changing the saved rows', () => {
+  const hour = 3600000;
+  const start = +new Date(2026, 11, 21);
+  const sessions = [
+    { start: start + 7 * hour, end: start + 9 * hour },
+    { start, end: start + 8 * hour },
+    { start: start + hour, end: start + 2 * hour },
+    { start, end: start + 8 * hour }
+  ];
+  const original = structuredClone(sessions);
+  const days = week(sessions, new Date(start));
+  assert.equal(days[0].count, 4);
+  assert.equal(days[0].ms, 9 * hour);
+  assert.equal(weekSummary(days, null).total, 9 * hour);
+  assert.equal(weekSummary(days, +days[0].date).ms, 9 * hour);
+  assert.deepEqual(sessions, original);
+});
+
+test('overlap across weeks credits only new time to the later wake date', () => {
+  const hour = 3600000;
+  const monday = new Date(2026, 11, 21);
+  const sessions = [
+    { start: +monday - 2 * hour, end: +monday + 7 * hour },
+    { start: +monday - 3 * hour, end: +monday - hour }
+  ];
+  assert.equal(week(sessions, monday, -1)[6].ms, 2 * hour);
+  assert.equal(week(sessions, monday)[0].ms, 8 * hour);
 });
 
 test('missing recordings show no duration and selections outside the week fall back to the average', () => {
