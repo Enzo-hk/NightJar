@@ -30,21 +30,23 @@ export default function Week({
       scroll.current?.scrollTo({ y: 0, animated: false });
     }
   }, [isVisible]);
-  const days = week(sessions, new Date(now), offset);
+  const recorded = sessions.filter(r => r.end !== null && r.end <= now);
+  const days = week(recorded, new Date(now), offset);
   const { total, selected, ms } = weekSummary(days, selectedDay);
   const clearSelection = () => setSelectedDay(null);
   const start = days[0].date,
     end = new Date(days[6].date);
   end.setDate(end.getDate() + 1);
-  const rows = sessions.filter(r => r.end !== null && r.end >= +start && r.end < +end);
+  // Future weeks cannot be opened. Keep misdated records reachable for repair.
+  const rows = sessions.filter(r => r.end !== null && r.end >= +start && (offset === 0 || r.end < +end));
 
   function renderChart(chartOffset, interactive) {
-    const chartDays = interactive ? days : week(sessions, new Date(now), chartOffset);
+    const chartDays = interactive ? days : week(recorded, new Date(now), chartOffset);
     const { max, ticks } = weekChartScale(chartDays);
     const tickY = hours => (1 - hours / max) * CHART_PLOT_HEIGHT;
     // Keep every gridline, but thin out labels if the scale becomes crowded.
-    const labelEvery = Math.max(1, Math.ceil(AXIS_LABEL_HEIGHT / (CHART_PLOT_HEIGHT * 2 / max)));
-    const labelTicks = ticks.filter((n, i) => n === max || (i % labelEvery === 0 && max - n >= labelEvery * 2));
+    const labelEvery = Math.ceil(AXIS_LABEL_HEIGHT / (CHART_PLOT_HEIGHT * ticks[1] / max));
+    const labelTicks = ticks.filter((n, i) => n === max || (i % labelEvery === 0 && max - n >= labelEvery * ticks[1]));
 
     return (
       <View
@@ -172,7 +174,7 @@ export default function Week({
           {rows.map(r => (
             <View key={r.id} style={s.session}>
               <Text style={s.text}>
-                {new Date(r.end).toLocaleDateString()} · {duration(r.end - r.start)}
+                {r.end > now && 'Future date · '}{new Date(r.end).toLocaleDateString()} · {duration(r.end - r.start)}
               </Text>
               <Text style={s.small}>
                 {new Date(r.start).toLocaleString()} – {new Date(r.end).toLocaleString()}

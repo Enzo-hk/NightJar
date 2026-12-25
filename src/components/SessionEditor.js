@@ -3,7 +3,7 @@ import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View }
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors as c } from '../theme';
-const { replaceDatePart, sessionEditError } = require('../domain/sessionEdit');
+const { replaceDatePart, datePickerProps, sessionEditError, boundaryAdjustment } = require('../domain/sessionEdit');
 
 const displayDate = ms => new Date(ms).toLocaleDateString(undefined, {
   month: 'short',
@@ -20,9 +20,9 @@ const duration = ms => `${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 
 export default function SessionEditor({ session, sessions, busy, onCancel, onSave }) {
   const [draft, setDraft] = useState({ start: session.start, end: session.end });
   const [picker, setPicker] = useState(null);
-  const [picked, setPicked] = useState(null);
   const insets = useSafeAreaInsets();
   const error = sessionEditError(draft.start, draft.end, sessions, session.id);
+  const adjustment = error && boundaryAdjustment(draft, sessions, session.id);
 
   function updatePart(endpoint, part, value) {
     setDraft(current => ({
@@ -34,10 +34,12 @@ export default function SessionEditor({ session, sessions, busy, onCancel, onSav
   function openPicker(endpoint, part) {
     if (busy) return;
 
-    const value = new Date(draft[endpoint]);
+    const options = part === 'date'
+      ? datePickerProps(draft, endpoint, sessions, Date.now())
+      : { value: new Date(draft[endpoint]) };
     if (Platform.OS === 'android') {
       DateTimePickerAndroid.open({
-        value,
+        ...options,
         mode: part,
         display: part === 'date' ? 'calendar' : 'clock',
         is24Hour: true,
@@ -50,18 +52,12 @@ export default function SessionEditor({ session, sessions, busy, onCancel, onSav
     }
 
     // On iOS, keep the platform picker and its confirmation in this same sheet.
-    setPicked(value);
-    setPicker({ endpoint, part });
-  }
-
-  function closePicker() {
-    setPicker(null);
-    setPicked(null);
+    setPicker({ endpoint, part, options });
   }
 
   function confirmPicker() {
-    if (picker && picked) updatePart(picker.endpoint, picker.part, picked);
-    closePicker();
+    updatePart(picker.endpoint, picker.part, picker.options.value);
+    setPicker(null);
   }
 
   function field(endpoint, part) {
@@ -85,7 +81,7 @@ export default function SessionEditor({ session, sessions, busy, onCancel, onSav
 
   function requestClose() {
     if (busy) return;
-    if (picker) closePicker();
+    if (picker) setPicker(null);
     else onCancel();
   }
 
@@ -116,18 +112,22 @@ export default function SessionEditor({ session, sessions, busy, onCancel, onSav
             showsVerticalScrollIndicator={false}
             contentContainerStyle={s.body}
           >
-            {picker && picked ? (
+            {picker ? (
               <>
                 <Text accessibilityRole="header" style={s.title}>
                   Select {picker.endpoint} {picker.part}
                 </Text>
                 <DateTimePicker
-                  value={picked}
+                  {...picker.options}
                   mode={picker.part}
                   display={picker.part === 'date' ? 'inline' : 'spinner'}
                   themeVariant="dark"
                   is24Hour
-                  onValueChange={(_, value) => setPicked(value)}
+                  onValueChange={(_, value) => {
+                    if (value) setPicker(current => current && {
+                      ...current, options: { ...current.options, value }
+                    });
+                  }}
                   style={s.iosPicker}
                 />
               </>
@@ -152,6 +152,20 @@ export default function SessionEditor({ session, sessions, busy, onCancel, onSav
                     </>
                   )}
                 </View>
+                {adjustment && (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={busy}
+                    style={s.cancel}
+                    onPress={() => setDraft(adjustment)}
+                  >
+                    <Text style={s.cancelText}>
+                      {adjustment.start !== draft.start
+                        ? 'Start at ' + new Date(adjustment.start).toLocaleString()
+                        : 'End at ' + new Date(adjustment.end).toLocaleString()}
+                    </Text>
+                  </Pressable>
+                )}
               </>
             )}
           </ScrollView>

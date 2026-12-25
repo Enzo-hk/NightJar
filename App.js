@@ -5,6 +5,7 @@ import * as store from './src/storage/sessions';
 import Sleep from './src/screens/Sleep';
 import Week from './src/screens/Week';
 import { colors as c } from './src/theme';
+const { timerState } = require('./src/domain/sleep');
 const { shouldCaptureTabSwipe, selectTab, changeWeek, navigationAfterSwipe, tabPosition, dragPosition, settlePosition } = require('./src/navigation/tabSwipe');
 
 function Main() {
@@ -174,7 +175,7 @@ function Main() {
       onPanResponderTerminate: () => settle(swipeOrigin.current, currentNavigation.current)
     });
   }, []);
-  const active = rows.find(r => r.end === null);
+  const { active, action } = timerState(rows, now);
 
   async function load() {
     try {
@@ -252,13 +253,15 @@ function Main() {
             >
               <Sleep
                 active={active}
+                action={action}
                 now={now}
                 busy={busy}
-                onToggle={() =>
+                onToggle={() => {
+                  if (action === 'review') return navigateTab('Week');
                   mutate(() =>
                     active ? store.stop(active.id, Date.now()) : store.start(Date.now())
-                  )
-                }
+                  );
+                }}
               />
             </View>
             <View

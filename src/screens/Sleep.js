@@ -3,15 +3,25 @@ import { View, Text, Pressable, StyleSheet, useWindowDimensions } from 'react-na
 import { colors as c } from '../theme';
 const { format, elapsed } = require('../domain/sleep');
 
-export default function Sleep({ active, now, busy, onToggle }) {
+export default function Sleep({ active, action, now, busy, onToggle }) {
   const { width } = useWindowDimensions();
+  const disabled = busy || action === 'wait';
+  let detail = 'Start when you go to bed.';
+  if (action === 'review') detail = 'Check the dates of your saved sessions.';
+  else if (active && now < active.start) detail = 'Check your device time.';
+  else if (active) {
+    detail = 'Started at ' + new Date(active.start).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  }
 
   return (
     <View style={s.root}>
       <Text style={s.heading}>Sleep</Text>
       <View style={s.center}>
         <Text style={s.label}>
-          {active ? 'Recording sleep' : 'Ready for bed'}
+          {active ? 'Recording sleep' : action === 'review' ? 'Session conflict' : 'Ready for bed'}
         </Text>
         <Text
           adjustsFontSizeToFit
@@ -20,23 +30,16 @@ export default function Sleep({ active, now, busy, onToggle }) {
         >
           {format(active ? elapsed(active.start, now) : 0)}
         </Text>
-        <Text style={s.label}>
-          {active
-            ? 'Started at ' + new Date(active.start).toLocaleTimeString([], {
-                hour: '2-digit',
-                minute: '2-digit'
-              })
-            : 'Start when you go to bed.'}
-        </Text>
+        <Text style={s.label}>{detail}</Text>
       </View>
       <Pressable
         accessibilityRole="button"
-        disabled={busy}
+        disabled={disabled}
         onPress={onToggle}
-        style={[s.button, busy && { opacity: .5 }]}
+        style={[s.button, disabled && { opacity: .5 }]}
       >
         <Text style={s.action}>
-          {busy ? 'Saving…' : active ? 'Wake up' : 'Start sleeping'}
+          {busy ? 'Saving…' : action === 'review' ? 'Review sessions' : active ? 'Wake up' : 'Start sleeping'}
         </Text>
       </Pressable>
       <Text style={s.hint}>Saved on this device · Works offline</Text>

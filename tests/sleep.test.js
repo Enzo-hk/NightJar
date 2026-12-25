@@ -1,6 +1,23 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { elapsed, format, week, toggleDaySelection, weekSummary, weekChartScale } = require('../src/domain/sleep');
+const { elapsed, format, week, toggleDaySelection, weekSummary, weekChartScale, timerState } = require('../src/domain/sleep');
+
+test('timer cannot start inside or before a misdated session, but can touch its end', () => {
+  const rows = [{ start: 20, end: 30 }];
+  assert.equal(timerState(rows, 10).action, 'review');
+  assert.equal(timerState(rows, 25).action, 'review');
+  assert.equal(timerState(rows, 30).action, 'start');
+});
+
+test('timer rejects clock rollback, zero duration and overlaps while allowing short recordings', () => {
+  const active = { start: 10, end: null };
+  assert.equal(timerState([active], 9).action, 'wait');
+  assert.equal(timerState([active], 10).action, 'wait');
+  assert.equal(timerState([active], 11).action, 'stop');
+  const rows = [active, { start: 20, end: 30 }];
+  assert.equal(timerState(rows, 20).action, 'stop');
+  assert.equal(timerState(rows, 21).action, 'review');
+});
 
 test('elapsed survives simulated shutdown', () => {
   const start = Date.UTC(2026, 11, 21, 22);
@@ -11,6 +28,21 @@ test('elapsed survives simulated shutdown', () => {
 });
 
 test('negative clock difference is clamped', () => assert.equal(elapsed(100, 50), 0));
+
+test('zero-length history cannot lower the recorded-day average', () => {
+  const monday = +new Date(2026, 11, 21, 8);
+  const tuesday = monday + 86400000;
+  const days = week([{ start: monday - 1000, end: monday }, { start: tuesday, end: tuesday }], new Date(tuesday));
+  assert.equal(weekSummary(days, null).ms, 1000);
+  assert.equal(days[1].count, 0);
+});
+
+test('long sessions retain the full scale without unbounded grid lines', () => {
+  const { max, ticks } = weekChartScale([{ ms: 365 * 86400000 }]);
+  assert.equal(max, 365 * 24);
+  assert.equal(ticks.at(-1), max);
+  assert.ok(ticks.length <= 13);
+});
 
 test('week groups overnight sleep by wake date and excludes active', () => {
   const end = new Date(2026, 11, 22, 7).getTime();
