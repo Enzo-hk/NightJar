@@ -1,15 +1,38 @@
 const elapsed = (start, end) => Math.max(0, end - start);
+
 function format(ms) {
   const seconds = Math.floor(ms / 1000);
-  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
+  return [
+    Math.floor(seconds / 3600),
+    Math.floor(seconds / 60) % 60,
+    seconds % 60
+  ].map(n => String(n).padStart(2, '0')).join(':');
 }
-function dayKey(date) { return [date.getFullYear(), date.getMonth()+1, date.getDate()].join('-'); }
+
+function dayKey(date) {
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].join('-');
+}
+
 function week(sessions, now = new Date(), offset = 0) {
-  const monday = new Date(now); monday.setHours(0,0,0,0); monday.setDate(monday.getDate() - (monday.getDay()+6)%7 + offset*7);
-  return Array.from({length:7}, (_,i) => {
-    const date = new Date(monday); date.setDate(date.getDate()+i);
-    const rows = sessions.filter(s => s.end !== null && dayKey(new Date(s.end)) === dayKey(date));
-    return {date, ms:rows.reduce((sum,s)=>sum+elapsed(s.start,s.end),0), count:rows.length};
+  const monday = new Date(now);
+  monday.setHours(0, 0, 0, 0);
+  monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7 + offset * 7);
+  return Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(monday);
+    date.setDate(date.getDate() + i);
+    const rows = sessions.filter(
+      s => s.end !== null && dayKey(new Date(s.end)) === dayKey(date)
+    );
+    return {
+      date,
+      ms: rows.reduce((sum, s) => sum + elapsed(s.start, s.end), 0),
+      count: rows.length
+    };
   });
 }
-module.exports = {elapsed, format, week};
+
+module.exports = {
+  elapsed,
+  format,
+  week
+};
