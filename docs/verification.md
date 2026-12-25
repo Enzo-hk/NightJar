@@ -14,6 +14,7 @@
 - Tap an empty day and confirm it shows no recording; tap the chart background, summary, session controls or Week tab to restore the average without blocking other actions.
 - The selected date appears in the navigation row below the chart (e.g. Fri, Dec 25). Deselecting it restores the week date range.
 - Change weeks using the arrows or chart swipes after selecting a day; the new week's average and date range are shown.
+- Drag between tabs and chart weeks slowly; the adjacent page follows the finger. Release short drags or swipe past the latest week to spring back smoothly. Verify rapid gestures, tab taps, week arrows and reduced-motion settings.
 - Check small screens, large text, screen reader and Android/iOS builds.
 
-Automated tests passed (14/14: sleep domain, day selection and swipe navigation logic). Native checks are pending: npm registry DNS is unavailable in the build environment.
+Automated tests passed (16/16: sleep domain, day selection, swipe navigation and animation geometry). Native checks are pending: npm registry DNS is unavailable in the build environment.

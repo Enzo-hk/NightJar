@@ -1,11 +1,11 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { View, Text, Pressable, StatusBar, AppState, Alert, StyleSheet, PanResponder, TextInput } from 'react-native';
+import React, { useState, useEffect, useRef, useMemo, useLayoutEffect } from 'react';
+import { View, Text, Pressable, StatusBar, AppState, Alert, StyleSheet, PanResponder, TextInput, Animated, AccessibilityInfo, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as store from './src/storage/sessions';
 import Sleep from './src/screens/Sleep';
 import Week from './src/screens/Week';
 import { colors as c } from './src/theme';
-const { shouldCaptureTabSwipe, selectTab, changeWeek, navigationAfterSwipe } = require('./src/navigation/tabSwipe');
+const { shouldCaptureTabSwipe, selectTab, changeWeek, navigationAfterSwipe, tabPosition, dragPosition, settlePosition } = require('./src/navigation/tabSwipe');
 
 function Main() {
   const [rows, setRows] = useState([]),
@@ -21,8 +21,100 @@ function Main() {
   const { tab, offset, selectedDay } = navigation;
   const lock = useRef(false);
   const swipeOrigin = useRef('tab');
+  const currentNavigation = useRef(navigation);
+  const tabProgress = useRef(new Animated.Value(0)).current;
+  const chartProgress = useRef(new Animated.Value(0)).current;
+  const settling = useRef(false);
+  const reduceMotion = useRef(false);
+  const { width: windowWidth } = useWindowDimensions();
+  const [measuredWidth, setMeasuredWidth] = useState(0);
+  const pageWidth = measuredWidth || windowWidth;
+  const widths = useRef({ tab: pageWidth, chart: 0 });
+  const tabTranslate = useMemo(() => Animated.multiply(tabProgress, pageWidth), [tabProgress, pageWidth]);
+
+  useLayoutEffect(() => {
+    widths.current.tab = pageWidth;
+  }, [pageWidth]);
+
+  useLayoutEffect(() => {
+    const previous = currentNavigation.current;
+    currentNavigation.current = navigation;
+    if (previous.offset !== navigation.offset || previous.tab !== navigation.tab) {
+      chartProgress.setValue(0);
+      tabProgress.setValue(tabPosition(navigation.tab));
+      settling.current = false;
+    }
+  }, [navigation, chartProgress, tabProgress]);
+
+  useEffect(() => {
+    let mounted = true;
+    AccessibilityInfo.isReduceMotionEnabled().then(value => {
+      if (mounted) reduceMotion.current = value;
+    }).catch(() => {});
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', value => {
+      reduceMotion.current = value;
+    });
+    return () => {
+      mounted = false;
+      subscription.remove();
+      tabProgress.stopAnimation();
+      chartProgress.stopAnimation();
+    };
+  }, [tabProgress, chartProgress]);
+
+  function settle(origin, next) {
+    if (settling.current) return;
+    const current = currentNavigation.current;
+    const animated = origin === 'chart' ? chartProgress : tabProgress;
+    const target = settlePosition(current, next, origin);
+    const changed = current !== next;
+    const navigated = current.tab !== next.tab || current.offset !== next.offset;
+
+    if (reduceMotion.current) {
+      animated.setValue(origin === 'chart' ? 0 : target);
+      if (changed) setNavigation(next);
+      return;
+    }
+
+    settling.current = true;
+    Animated.spring(animated, {
+      toValue: target,
+      stiffness: 280,
+      damping: 30,
+      mass: 1,
+      overshootClamping: true,
+      useNativeDriver: true
+    }).start(({ finished }) => {
+      if (!finished) {
+        settling.current = false;
+        return;
+      }
+      if (changed) setNavigation(next);
+      // The layout effect resets the chart track after its new week renders.
+      if (!navigated) settling.current = false;
+    });
+  }
+
+  function navigateTab(nextTab) {
+    if (settling.current) return;
+    const current = currentNavigation.current;
+    const next = selectTab(current, nextTab);
+    if (nextTab === current.tab) {
+      if (next !== current) setNavigation(next);
+      return;
+    }
+    settle('tab', next);
+  }
+
+  function navigateWeek(delta) {
+    if (settling.current) return;
+    const current = currentNavigation.current;
+    const next = changeWeek(current, delta);
+    if (next !== current) settle('chart', next);
+  }
 
   function setSelectedDay(update) {
+    if (settling.current) return;
     setNavigation(state => {
       const date = typeof update === 'function' ? update(state.selectedDay) : update;
       return date === state.selectedDay ? state : { ...state, selectedDay: date };
@@ -54,7 +146,8 @@ function Main() {
           startedVertically = true;
         }
 
-        return !startedVertically &&
+        return !settling.current &&
+          !startedVertically &&
           !hadMultipleTouches &&
           !TextInput.State.currentlyFocusedInput() &&
           shouldCaptureTabSwipe(gesture);
@@ -62,12 +155,23 @@ function Main() {
       onPanResponderStart: (_, gesture) => {
         if (gesture.numberActiveTouches > 1) hadMultipleTouches = true;
       },
-      onPanResponderRelease: (_, gesture) => {
-        if (hadMultipleTouches) return;
+      onPanResponderMove: (_, gesture) => {
+        if (hadMultipleTouches || settling.current || reduceMotion.current) return;
         const origin = swipeOrigin.current;
-        const { dx, dy } = gesture;
-        setNavigation(state => navigationAfterSwipe(state, origin, { dx, dy }));
-      }
+        const animated = origin === 'chart' ? chartProgress : tabProgress;
+        animated.setValue(dragPosition(
+          currentNavigation.current, origin, gesture.dx, widths.current[origin]
+        ));
+      },
+      onPanResponderRelease: (_, gesture) => {
+        const origin = swipeOrigin.current;
+        const current = currentNavigation.current;
+        const next = hadMultipleTouches
+          ? current
+          : navigationAfterSwipe(current, origin, gesture);
+        settle(origin, next);
+      },
+      onPanResponderTerminate: () => settle(swipeOrigin.current, currentNavigation.current)
     });
   }, []);
   const active = rows.find(r => r.end === null);
@@ -119,7 +223,11 @@ function Main() {
   return (
     <SafeAreaView style={s.root}>
       <StatusBar barStyle="light-content" backgroundColor="#000" />
-      <View style={s.content} {...(ready && !error ? horizontalSwipe.panHandlers : {})}>
+      <View
+        style={s.content}
+        onLayout={event => setMeasuredWidth(event.nativeEvent.layout.width)}
+        {...(ready && !error ? horizontalSwipe.panHandlers : {})}
+      >
         {error || !ready ? (
           <View style={s.center}>
             <Text style={s.text}>
@@ -131,30 +239,51 @@ function Main() {
               </Pressable>
             )}
           </View>
-        ) : tab === 'Sleep' ? (
-          <Sleep
-            active={active}
-            now={now}
-            busy={busy}
-            onToggle={() =>
-              mutate(() =>
-                active ? store.stop(active.id, Date.now()) : store.start(Date.now())
-              )
-            }
-          />
         ) : (
-          <Week
-            sessions={rows}
-            offset={offset}
-            onChangeWeek={delta => setNavigation(state => changeWeek(state, delta))}
-            onChartTouchStart={markChartSwipe}
-            selectedDay={selectedDay}
-            setSelectedDay={setSelectedDay}
-            now={now}
-            busy={busy}
-            onRemove={id => mutate(() => store.remove(id))}
-            onEdit={(...args) => mutate(() => store.edit(...args))}
-          />
+          <Animated.View style={[s.pager, {
+            width: pageWidth * 2,
+            transform: [{ translateX: tabTranslate }]
+          }]}>
+            <View
+              style={{ width: pageWidth }}
+              pointerEvents={tab === 'Sleep' ? 'auto' : 'none'}
+              importantForAccessibility={tab === 'Sleep' ? 'auto' : 'no-hide-descendants'}
+              accessibilityElementsHidden={tab !== 'Sleep'}
+            >
+              <Sleep
+                active={active}
+                now={now}
+                busy={busy}
+                onToggle={() =>
+                  mutate(() =>
+                    active ? store.stop(active.id, Date.now()) : store.start(Date.now())
+                  )
+                }
+              />
+            </View>
+            <View
+              style={{ width: pageWidth }}
+              pointerEvents={tab === 'Week' ? 'auto' : 'none'}
+              importantForAccessibility={tab === 'Week' ? 'auto' : 'no-hide-descendants'}
+              accessibilityElementsHidden={tab !== 'Week'}
+            >
+              <Week
+                sessions={rows}
+                offset={offset}
+                onChangeWeek={navigateWeek}
+                chartProgress={chartProgress}
+                onChartLayout={width => { widths.current.chart = width; }}
+                isVisible={tab === 'Week'}
+                onChartTouchStart={markChartSwipe}
+                selectedDay={selectedDay}
+                setSelectedDay={setSelectedDay}
+                now={now}
+                busy={busy}
+                onRemove={id => mutate(() => store.remove(id))}
+                onEdit={(...args) => mutate(() => store.edit(...args))}
+              />
+            </View>
+          </Animated.View>
         )}
       </View>
       <View style={s.tabs}>
@@ -163,7 +292,7 @@ function Main() {
             key={t}
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === t }}
-            onPress={() => setNavigation(state => selectTab(state, t))}
+            onPress={() => navigateTab(t)}
             style={[s.tab, tab === t && { backgroundColor: '#38383D' }]}
           >
             <Text style={[s.text, { color: tab === t ? c.text : c.muted }]}>
@@ -190,7 +319,12 @@ const s = StyleSheet.create({
     backgroundColor: c.background
   },
   content: {
-    flex: 1
+    flex: 1,
+    overflow: 'hidden'
+  },
+  pager: {
+    flex: 1,
+    flexDirection: 'row'
   },
   center: {
     flex: 1,

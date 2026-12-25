@@ -1,27 +1,89 @@
-import React, { useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, TextInput, Alert } from 'react-native';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
+import { View, Text, Pressable, ScrollView, StyleSheet, TextInput, Alert, Animated } from 'react-native';
 import { colors as c } from '../theme';
 const { week, toggleDaySelection, weekSummary } = require('../domain/sleep');
 const duration = ms => `${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m`;
 
 export default function Week({
   sessions, now, busy, onRemove, onEdit, offset, onChangeWeek,
-  onChartTouchStart, selectedDay, setSelectedDay
+  onChartTouchStart, selectedDay, setSelectedDay, chartProgress, onChartLayout, isVisible
 }) {
   const [editing, setEditing] = useState(null);
+  const [chartWidth, setChartWidth] = useState(0);
+  const scroll = useRef(null);
+  const chartTranslate = useMemo(
+    () => Animated.multiply(Animated.subtract(chartProgress, 1), chartWidth),
+    [chartProgress, chartWidth]
+  );
+
+  useEffect(() => {
+    if (!isVisible) {
+      setEditing(null);
+      scroll.current?.scrollTo({ y: 0, animated: false });
+    }
+  }, [isVisible]);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const days = week(sessions, new Date(now), offset);
   const { total, selected, ms } = weekSummary(days, selectedDay);
-  const max = Math.max(12, ...days.map(d => Math.ceil(d.ms / 3600000)));
   const clearSelection = () => setSelectedDay(null);
   const start = days[0].date,
     end = new Date(days[6].date);
   end.setDate(end.getDate() + 1);
   const rows = sessions.filter(r => r.end !== null && r.end >= +start && r.end < +end);
 
+  function renderChart(chartOffset, interactive) {
+    const chartDays = interactive ? days : week(sessions, new Date(now), chartOffset);
+    const max = Math.max(12, ...chartDays.map(d => Math.ceil(d.ms / 3600000)));
+
+    return (
+      <View
+        key={chartOffset}
+        style={[s.chart, chartWidth > 0 && { width: chartWidth }]}
+        pointerEvents={interactive ? 'auto' : 'none'}
+        importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
+        accessibilityElementsHidden={!interactive}
+      >
+        <View style={s.axis}>
+          {[max, max / 2, 0].map(n => (
+            <Text key={n} style={s.small}>{n}h</Text>
+          ))}
+        </View>
+        {chartDays.map(d => {
+          const isSelected = interactive && selectedDay === +d.date;
+
+          return (
+            <Pressable
+              key={+d.date}
+              style={s.column}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isSelected }}
+              accessibilityLabel={`${d.date.toDateString()}: ${d.count ? duration(d.ms) : 'No recording'}`}
+              accessibilityHint={isSelected ? 'Show weekly average' : 'Show sleep duration for this day'}
+              onPress={() => setSelectedDay(value => toggleDaySelection(value, +d.date))}
+            >
+              <View style={[s.track, isSelected && s.selectedTrack]}>
+                <View
+                  style={{
+                    height: `${d.ms / 3600000 / max * 100}%`,
+                    backgroundColor: c.accent,
+                    borderRadius: 5,
+                    opacity: interactive && selected && !isSelected ? .4 : 1
+                  }}
+                />
+              </View>
+              <Text style={[s.small, isSelected && s.selectedDay]}>
+                {d.date.toLocaleDateString('en', { weekday: 'short' })}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    );
+  }
+
   return (
-    <ScrollView contentContainerStyle={s.scrollContent}>
+    <ScrollView ref={scroll} contentContainerStyle={s.scrollContent}>
       <Pressable
         style={s.root}
         accessible={false}
@@ -38,46 +100,29 @@ export default function Week({
           {ms === null ? '—' : duration(ms)}
         </Text>
         <View
-          style={s.chart}
+          style={s.chartViewport}
+          onLayout={event => {
+            const width = event.nativeEvent.layout.width;
+            setChartWidth(width);
+            onChartLayout(width);
+          }}
           onStartShouldSetResponderCapture={() => {
             onChartTouchStart();
             return false;
           }}
         >
-          <View style={s.axis}>
-            {[max, max / 2, 0].map(n => (
-              <Text key={n} style={s.small}>{n}h</Text>
-            ))}
-          </View>
-          {days.map(d => {
-            const isSelected = selectedDay === +d.date;
-
-            return (
-              <Pressable
-                key={+d.date}
-                style={s.column}
-                accessibilityRole="button"
-                accessibilityState={{ selected: isSelected }}
-                accessibilityLabel={`${d.date.toDateString()}: ${d.count ? duration(d.ms) : 'No recording'}`}
-                accessibilityHint={isSelected ? 'Show weekly average' : 'Show sleep duration for this day'}
-                onPress={() => setSelectedDay(value => toggleDaySelection(value, +d.date))}
-              >
-                <View style={[s.track, isSelected && s.selectedTrack]}>
-                  <View
-                    style={{
-                      height: `${d.ms / 3600000 / max * 100}%`,
-                      backgroundColor: c.accent,
-                      borderRadius: 5,
-                      opacity: selected && !isSelected ? .4 : 1
-                    }}
-                  />
-                </View>
-                <Text style={[s.small, isSelected && s.selectedDay]}>
-                  {d.date.toLocaleDateString('en', { weekday: 'short' })}
-                </Text>
-              </Pressable>
-            );
-          })}
+          {chartWidth > 0 ? (
+            <Animated.View style={[s.chartTrack, {
+              width: chartWidth * 3,
+              transform: [{ translateX: chartTranslate }]
+            }]}>
+              {renderChart(offset - 1, false)}
+              {renderChart(offset, true)}
+              {offset < 0
+                ? renderChart(offset + 1, false)
+                : <View style={{ width: chartWidth }} />}
+            </Animated.View>
+          ) : renderChart(offset, true)}
         </View>
         <View style={s.row}>
           <Pressable
@@ -231,6 +276,13 @@ const s = StyleSheet.create({
     color: c.text,
     fontSize: 48,
     fontWeight: '300'
+  },
+  chartViewport: {
+    height: 190,
+    overflow: 'hidden'
+  },
+  chartTrack: {
+    flexDirection: 'row'
   },
   chart: {
     height: 190,

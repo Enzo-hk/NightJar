@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { shouldCaptureTabSwipe, swipeTarget, selectTab, changeWeek, navigationAfterSwipe } = require('../src/navigation/tabSwipe');
+const { shouldCaptureTabSwipe, swipeTarget, selectTab, changeWeek, navigationAfterSwipe, tabPosition, dragPosition, settlePosition } = require('../src/navigation/tabSwipe');
 
 test('only capture a deliberate single-finger horizontal drag', () => {
   assert.equal(shouldCaptureTabSwipe({ dx: -20, dy: 5, numberActiveTouches: 1 }), true);
@@ -60,4 +60,27 @@ test('week arrow navigation clears selection, tapping the active tab keeps its w
   assert.deepEqual(changeWeek(week, 1), { tab: 'Week', offset: -1, selectedDay: null });
   assert.deepEqual(selectTab(week, 'Week'), { tab: 'Week', offset: -2, selectedDay: null });
   assert.deepEqual(selectTab(week, 'Sleep'), { tab: 'Sleep', offset: 0, selectedDay: null });
+});
+
+test('tab drag follows the finger and resists the outer edges', () => {
+  const sleep = { tab: 'Sleep', offset: 0, selectedDay: null };
+  const week = { tab: 'Week', offset: 0, selectedDay: null };
+  assert.equal(tabPosition('Sleep'), 0);
+  assert.equal(tabPosition('Week'), -1);
+  assert.equal(dragPosition(sleep, 'tab', -100, 400), -.25);
+  assert.equal(dragPosition(week, 'tab', 100, 400), -.75);
+  assert.equal(dragPosition(sleep, 'tab', 400, 400), .15);
+  assert.equal(dragPosition(week, 'tab', -400, 400), -1.15);
+  assert.equal(settlePosition(sleep, week, 'tab'), -1);
+});
+
+test('chart drag previews adjacent weeks and resists future weeks', () => {
+  const current = { tab: 'Week', offset: 0, selectedDay: null };
+  const older = { ...current, offset: -1 };
+  assert.equal(dragPosition(current, 'chart', 100, 400), .25);
+  assert.equal(dragPosition(current, 'chart', -400, 400), -.15);
+  assert.equal(dragPosition(older, 'chart', -100, 400), -.25);
+  assert.equal(settlePosition(current, older, 'chart'), 1);
+  assert.equal(settlePosition(older, current, 'chart'), -1);
+  assert.equal(settlePosition(current, current, 'chart'), 0);
 });
