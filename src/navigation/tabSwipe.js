@@ -18,6 +18,14 @@ function startsVertically({ dx, dy }) {
   return Math.abs(dy) >= CAPTURE_DISTANCE && Math.abs(dy) >= Math.abs(dx);
 }
 
+function pageVisibility(visible) {
+  return {
+    pointerEvents: visible ? 'auto' : 'none',
+    importantForAccessibility: visible ? 'auto' : 'no-hide-descendants',
+    accessibilityElementsHidden: !visible
+  };
+}
+
 function selectTab(state, tab) {
   if (state.tab !== tab) return { tab, offset: 0, selectedDay: null };
   return state.selectedDay === null ? state : { ...state, selectedDay: null };
@@ -111,6 +119,7 @@ function springVelocity(velocity, width, position, target) {
 }
 
 module.exports = {
+  pageVisibility,
   shouldCaptureTabSwipe,
   startsVertically,
   selectTab,

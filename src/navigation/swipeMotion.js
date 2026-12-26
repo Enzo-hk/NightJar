@@ -139,12 +139,11 @@ function createSwipeMotion({ values, spring, getNavigation, commitNavigation, on
 
   function updateGesture(motion, gesture) {
     // PanResponder zeroes dx/dy on grant. Restore the initial touch slop.
-    motion.gesture = {
-      dx: motion.capture.dx + gesture.dx,
-      dy: motion.capture.dy + gesture.dy,
-      vx: gesture.vx,
-      vy: gesture.vy
-    };
+    const { capture, gesture: current } = motion;
+    current.dx = capture.dx + gesture.dx;
+    current.dy = capture.dy + gesture.dy;
+    current.vx = gesture.vx;
+    current.vy = gesture.vy;
   }
 
   function move(motion, gesture, timestamp) {
@@ -162,12 +161,9 @@ function createSwipeMotion({ values, spring, getNavigation, commitNavigation, on
   }
 
   function finishDrag(motion) {
-    const { state, origin, width, start, release, lastMovedAt } = motion;
-    const gesture = {
-      ...motion.gesture,
-      vx: releaseVelocity(motion.gesture.vx, release.timestamp, lastMovedAt),
-      vy: releaseVelocity(motion.gesture.vy, release.timestamp, lastMovedAt)
-    };
+    const { state, origin, width, start, release, lastMovedAt, gesture } = motion;
+    gesture.vx = releaseVelocity(gesture.vx, release.timestamp, lastMovedAt);
+    gesture.vy = releaseVelocity(gesture.vy, release.timestamp, lastMovedAt);
     const position = dragPosition(state, origin, gesture.dx, width, start);
     const next = release.cancelled ? state : navigationAfterSwipe(state, origin, gesture, width, start);
     const target = settlePosition(state, next, origin);

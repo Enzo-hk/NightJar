@@ -2,8 +2,11 @@ import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Alert, Animated } from 'react-native';
 import { colors as c } from '../theme';
 import SessionEditor from '../components/SessionEditor';
-const { week, toggleDaySelection, weekSummary, weekChartScale, sessionWeekday } = require('../domain/sleep');
-const duration = ms => `${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m`;
+const {
+  dailyTotals, weekFromTotals, weekSummary, weekChartScale, weekday, sessionWeekday, duration
+} = require('../domain/sleep');
+const { pageVisibility } = require('../navigation/tabSwipe');
+
 const CHART_HEIGHT = 190;
 const CHART_TOP = 7;
 const CHART_LABEL_SPACE = 22;
@@ -12,9 +15,71 @@ const CHART_AXIS_WIDTH = 28;
 const CHART_GAP = 5;
 const AXIS_LABEL_HEIGHT = 14;
 
+const Chart = React.memo(function Chart({
+  days, index, width, translate, interactive, selectedDay, selectDay
+}) {
+  const hasSelection = selectedDay !== null && days.some(d => +d.date === selectedDay);
+  const { max, ticks } = weekChartScale(days);
+  const tickY = hours => (1 - hours / max) * CHART_PLOT_HEIGHT;
+
+  return (
+    <Animated.View
+      style={[s.chart, width > 0 && {
+        position: 'absolute',
+        width,
+        left: index * width,
+        transform: [{ translateX: translate }]
+      }]}
+      {...pageVisibility(interactive)}
+    >
+      <View pointerEvents="none" style={s.chartGrid}>
+        {ticks.map(n => (
+          <View key={n} style={[s.gridLine, { top: tickY(n) }]} />
+        ))}
+      </View>
+      <View pointerEvents="none" style={s.axis}>
+        {ticks.map(n => (
+          <Text key={n} style={[s.small, s.axisLabel, { top: tickY(n) - AXIS_LABEL_HEIGHT / 2 }]}>
+            {n}h
+          </Text>
+        ))}
+      </View>
+      {days.map(d => {
+        const isSelected = selectedDay === +d.date;
+
+        return (
+          <Pressable
+            key={+d.date}
+            style={s.column}
+            accessibilityRole="button"
+            accessibilityState={{ selected: isSelected }}
+            accessibilityLabel={`${d.date.toDateString()}: ${d.count ? duration(d.ms) : 'No recording'}`}
+            accessibilityHint={isSelected ? 'Show weekly average' : 'Show sleep duration for this day'}
+            onPress={() => selectDay(+d.date)}
+          >
+            <View style={[s.track, isSelected && s.selectedTrack]}>
+              <View
+                style={{
+                  height: `${d.ms / 3600000 / max * 100}%`,
+                  backgroundColor: c.accent,
+                  borderRadius: 5,
+                  opacity: hasSelection && !isSelected ? .4 : 1
+                }}
+              />
+            </View>
+            <Text style={[s.small, isSelected && s.selectedDay]}>
+              {weekday(d.date).slice(0, 3)}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </Animated.View>
+  );
+});
+
 export default function Week({
   sessions, now, busy, onRemove, onEdit, offset, previewOffset = offset, onChangeWeek,
-  onChartTouchStart, selectedDay, setSelectedDay, chartProgress, onChartLayout, isVisible
+  onChartTouchStart, selectedDay, selectDay, chartProgress, onChartLayout, isVisible
 }) {
   const [editing, setEditing] = useState(null);
   const [chartWidth, setChartWidth] = useState(0);
@@ -30,90 +95,63 @@ export default function Week({
       scroll.current?.scrollTo({ y: 0, animated: false });
     }
   }, [isVisible]);
-  const recorded = sessions.filter(r => r.end !== null && r.end <= now);
+  const totals = useMemo(() => dailyTotals(sessions, now), [sessions, now]);
+  const pages = useMemo(() => [offset - 1, offset, offset + 1]
+    .filter(index => index <= 0)
+    .map(index => ({ index, days: weekFromTotals(totals, now, index) })), [totals, now, offset]);
   const previewing = previewOffset !== offset;
-  const days = week(recorded, new Date(now), previewOffset);
+  const { days } = pages.find(page => page.index === previewOffset) ?? pages[1];
   const { total, selected, ms } = weekSummary(days, previewing ? null : selectedDay);
-  const clearSelection = () => setSelectedDay(null);
-  const start = days[0].date,
-    end = new Date(days[6].date);
-  end.setDate(end.getDate() + 1);
-  // Future weeks cannot be opened. Keep misdated records reachable for repair.
-  const rows = sessions.filter(r => r.end !== null && r.end >= +start && (previewOffset === 0 || r.end < +end));
+  const clearSelection = () => selectDay(null);
+  const first = days[0].date;
+  const last = days[6].date;
+  const rows = useMemo(() => {
+    // Future weeks cannot be opened. Keep misdated records reachable for repair.
+    const from = +first;
+    const until = previewOffset === 0 ? Infinity : new Date(last).setDate(last.getDate() + 1);
+    return sessions.filter(r => r.end !== null && r.end >= from && r.end < until);
+  }, [sessions, first, last, previewOffset]);
 
-  function renderChart(chartOffset, interactive) {
-    const chartDays = week(recorded, new Date(now), chartOffset);
-    const hasSelection = interactive && chartDays.some(d => +d.date === selectedDay);
-    const { max, ticks } = weekChartScale(chartDays);
-    const tickY = hours => (1 - hours / max) * CHART_PLOT_HEIGHT;
-
+  function weekArrow(delta) {
+    const next = delta > 0;
+    const atLimit = next && previewOffset === 0;
     return (
-      <Animated.View
-        key={chartOffset}
-        style={[s.chart, chartWidth > 0 && {
-          position: 'absolute',
-          width: chartWidth,
-          left: chartOffset * chartWidth,
-          transform: [{ translateX: chartTranslate }]
-        }]}
-        pointerEvents={interactive ? 'auto' : 'none'}
-        importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
-        accessibilityElementsHidden={!interactive}
+      <Pressable
+        accessibilityLabel={next ? 'Next week' : 'Previous week'}
+        disabled={previewing || atLimit}
+        onPress={() => onChangeWeek(delta)}
+        style={s.nav}
       >
-        <View pointerEvents="none" style={s.chartGrid}>
-          {ticks.map(n => (
-            <View key={n} style={[s.gridLine, { top: tickY(n) }]} />
-          ))}
-        </View>
-        <View pointerEvents="none" style={s.axis}>
-          {ticks.map(n => (
-            <Text key={n} style={[s.small, s.axisLabel, { top: tickY(n) - AXIS_LABEL_HEIGHT / 2 }]}>
-              {n}h
-            </Text>
-          ))}
-        </View>
-        {chartDays.map(d => {
-          const isSelected = interactive && selectedDay === +d.date;
-
-          return (
-            <Pressable
-              key={+d.date}
-              style={s.column}
-              accessibilityRole="button"
-              accessibilityState={{ selected: isSelected }}
-              accessibilityLabel={`${d.date.toDateString()}: ${d.count ? duration(d.ms) : 'No recording'}`}
-              accessibilityHint={isSelected ? 'Show weekly average' : 'Show sleep duration for this day'}
-              onPress={() => setSelectedDay(value => toggleDaySelection(value, +d.date))}
-            >
-              <View style={[s.track, isSelected && s.selectedTrack]}>
-                <View
-                  style={{
-                    height: `${d.ms / 3600000 / max * 100}%`,
-                    backgroundColor: c.accent,
-                    borderRadius: 5,
-                    opacity: hasSelection && !isSelected ? .4 : 1
-                  }}
-                />
-              </View>
-              <Text style={[s.small, isSelected && s.selectedDay]}>
-                {d.date.toLocaleDateString('en', { weekday: 'short' })}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </Animated.View>
+        <Text style={[s.link, atLimit && { opacity: .3 }]}>{next ? '›' : '‹'}</Text>
+      </Pressable>
     );
+  }
+
+  function sessionAction(label, run) {
+    return (
+      <Pressable
+        disabled={busy || previewing}
+        onPress={() => {
+          clearSelection();
+          run();
+        }}
+      >
+        <Text style={s.link}>{label}</Text>
+      </Pressable>
+    );
+  }
+
+  function confirmDelete(id) {
+    Alert.alert('Delete session?', 'This cannot be undone.', [
+      { text: 'Cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => onRemove(id) }
+    ]);
   }
 
   return (
     <>
       <ScrollView ref={scroll} contentContainerStyle={s.scrollContent} showsVerticalScrollIndicator={false}>
-        <Pressable
-          style={s.root}
-          accessible={false}
-          focusable={false}
-          onPress={clearSelection}
-        >
+        <Pressable style={s.root} accessible={false} focusable={false} onPress={clearSelection}>
           <Text style={s.heading}>Your week</Text>
           <Text style={s.label}>
             {selected
@@ -135,38 +173,30 @@ export default function Week({
               return false;
             }}
           >
-            {chartWidth > 0 && renderChart(offset - 1, false)}
-            {renderChart(offset, true)}
-            {chartWidth > 0 && offset < 0 && renderChart(offset + 1, false)}
+            {pages.map(page => (chartWidth > 0 || page.index === offset) && (
+              <Chart
+                key={page.index}
+                {...page}
+                width={chartWidth}
+                translate={chartTranslate}
+                interactive={page.index === offset}
+                selectedDay={page.index === offset ? selectedDay : null}
+                selectDay={selectDay}
+              />
+            ))}
           </View>
           <View style={s.row}>
-            <Pressable
-              accessibilityLabel="Previous week"
-              disabled={previewing}
-              onPress={() => onChangeWeek(-1)}
-              style={s.nav}
-            >
-              <Text style={s.link}>‹</Text>
-            </Pressable>
+            {weekArrow(-1)}
             <Text style={s.date} accessibilityLiveRegion="polite">
               {selected
                 ? selected.date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
-                : `${start.toLocaleDateString()} – ${days[6].date.toLocaleDateString()}`}
+                : `${first.toLocaleDateString()} – ${last.toLocaleDateString()}`}
             </Text>
-            <Pressable
-              accessibilityLabel="Next week"
-              disabled={previewing || previewOffset === 0}
-              onPress={() => onChangeWeek(1)}
-              style={s.nav}
-            >
-              <Text style={[s.link, previewOffset === 0 && { opacity: .3 }]}>›</Text>
-            </Pressable>
+            {weekArrow(1)}
           </View>
           <Text style={s.label}>Total · {duration(total)}</Text>
           <Text style={s.sub}>Sessions</Text>
-          {!rows.length && (
-            <Text style={s.label}>No sleep recorded this week.</Text>
-          )}
+          {!rows.length && <Text style={s.label}>No sleep recorded this week.</Text>}
           {rows.map(r => (
             <View key={r.id} style={s.session}>
               <Text style={s.text}>
@@ -176,31 +206,8 @@ export default function Week({
                 {new Date(r.start).toLocaleString()} – {new Date(r.end).toLocaleString()}
               </Text>
               <View style={s.row}>
-                <Pressable
-                  disabled={busy || previewing}
-                  onPress={() => {
-                    clearSelection();
-                    setEditing(r);
-                  }}
-                >
-                  <Text style={s.link}>Edit</Text>
-                </Pressable>
-                <Pressable
-                  disabled={busy || previewing}
-                  onPress={() => {
-                    clearSelection();
-                    Alert.alert('Delete session?', 'This cannot be undone.', [
-                      { text: 'Cancel' },
-                      {
-                        text: 'Delete',
-                        style: 'destructive',
-                        onPress: () => onRemove(r.id)
-                      }
-                    ]);
-                  }}
-                >
-                  <Text style={s.link}>Delete</Text>
-                </Pressable>
+                {sessionAction('Edit', () => setEditing(r))}
+                {sessionAction('Delete', () => confirmDelete(r.id))}
               </View>
             </View>
           ))}
@@ -223,51 +230,21 @@ export default function Week({
 }
 
 const s = StyleSheet.create({
-  scrollContent: {
-    flexGrow: 1
-  },
-  root: {
-    flexGrow: 1,
-    padding: 24,
-    gap: 16
-  },
-  heading: {
-    fontSize: 34,
-    color: c.text
-  },
+  scrollContent: { flexGrow: 1 },
+  root: { flexGrow: 1, padding: 24, gap: 16 },
+  heading: { fontSize: 34, color: c.text },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 12
   },
-  nav: {
-    padding: 12
-  },
-  link: {
-    color: c.accent,
-    fontSize: 16,
-    paddingVertical: 8
-  },
-  label: {
-    color: c.muted,
-    fontSize: 14
-  },
-  date: {
-    flex: 1,
-    textAlign: 'center',
-    color: c.text,
-    fontSize: 15
-  },
-  big: {
-    color: c.text,
-    fontSize: 48,
-    fontWeight: '300'
-  },
-  chartViewport: {
-    height: CHART_HEIGHT,
-    overflow: 'hidden'
-  },
+  nav: { padding: 12 },
+  link: { color: c.accent, fontSize: 16, paddingVertical: 8 },
+  label: { color: c.muted, fontSize: 14 },
+  date: { flex: 1, textAlign: 'center', color: c.text, fontSize: 15 },
+  big: { color: c.text, fontSize: 48, fontWeight: '300' },
+  chartViewport: { height: CHART_HEIGHT, overflow: 'hidden' },
   chart: {
     height: CHART_HEIGHT,
     paddingTop: CHART_TOP,
@@ -289,20 +266,9 @@ const s = StyleSheet.create({
     backgroundColor: c.text,
     opacity: .18
   },
-  axis: {
-    width: CHART_AXIS_WIDTH,
-    height: CHART_PLOT_HEIGHT
-  },
-  axisLabel: {
-    position: 'absolute',
-    right: 0,
-    lineHeight: AXIS_LABEL_HEIGHT
-  },
-  column: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 6
-  },
+  axis: { width: CHART_AXIS_WIDTH, height: CHART_PLOT_HEIGHT },
+  axisLabel: { position: 'absolute', right: 0, lineHeight: AXIS_LABEL_HEIGHT },
+  column: { flex: 1, alignItems: 'center', gap: 6 },
   track: {
     height: CHART_PLOT_HEIGHT,
     width: '75%',
@@ -310,30 +276,10 @@ const s = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: 'transparent'
   },
-  selectedTrack: {
-    borderColor: c.accent
-  },
-  selectedDay: {
-    color: c.accent,
-    fontWeight: '600'
-  },
-  small: {
-    color: c.muted,
-    fontSize: 11
-  },
-  sub: {
-    color: c.text,
-    fontSize: 22,
-    marginTop: 10
-  },
-  session: {
-    backgroundColor: c.surface,
-    borderRadius: 16,
-    padding: 16,
-    gap: 8
-  },
-  text: {
-    color: c.text,
-    fontSize: 16
-  }
+  selectedTrack: { borderColor: c.accent },
+  selectedDay: { color: c.accent, fontWeight: '600' },
+  small: { color: c.muted, fontSize: 11 },
+  sub: { color: c.text, fontSize: 22, marginTop: 10 },
+  session: { backgroundColor: c.surface, borderRadius: 16, padding: 16, gap: 8 },
+  text: { color: c.text, fontSize: 16 }
 });

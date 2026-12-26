@@ -3,6 +3,5 @@ export const colors = {
   surface: '#202124',
   text: '#F5F5F5',
   muted: '#A8A8B0',
-  accent: '#A9B9FF',
-  line: '#34343A'
+  accent: '#A9B9FF'
 };

@@ -1,6 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { elapsed, format, sessionWeekday, week, toggleDaySelection, weekSummary, weekChartScale, timerState } = require('../src/domain/sleep');
+const {
+  elapsed, format, duration, sessionWeekday, week, toggleDaySelection, weekSummary,
+  weekChartScale, timerState, nextHistoryChange, dailyTotals, weekFromTotals
+} = require('../src/domain/sleep');
 
 test('timer cannot start inside or before a misdated session, but can touch its end', () => {
   const rows = [{ start: 20, end: 30 }];
@@ -172,4 +175,28 @@ test('empty weeks keep a default scale and short naps use a smaller scale', () =
   assert.deepEqual(weekChartScale([{ ms: 30 * 60000 }]), {
     max: 2, ticks: [0, 1, 2]
   });
+});
+
+test('one history snapshot serves adjacent weeks and excludes active and future rows', () => {
+  const monday = +new Date(2026, 11, 21);
+  const hour = 3600000;
+  const rows = [
+    { start: monday - 3 * hour, end: monday - hour },
+    { start: monday - 2 * hour, end: monday + hour },
+    { start: monday - 4 * hour, end: monday + 2 * hour },
+    { start: monday + hour, end: null }
+  ];
+  const totals = dailyTotals(rows, monday + hour);
+  for (const offset of [-1, 0, 1]) {
+    assert.deepEqual(weekFromTotals(totals, monday, offset), week(rows.slice(0, 2), monday, offset));
+  }
+  assert.equal(duration(27 * hour + 119999), '27h 1m');
+});
+
+test('history wakes at the next local midnight, future wake time or active timer boundary', () => {
+  const now = +new Date(2026, 2, 29);
+  assert.equal(nextHistoryChange([], now), +new Date(2026, 2, 30));
+  assert.equal(nextHistoryChange([{ start: now - 1, end: now + 50 }], now), now + 50);
+  assert.equal(nextHistoryChange([{ start: now, end: null }], now), now + 1);
+  assert.equal(nextHistoryChange([{ start: now + 10, end: now + 20 }], now), now + 11);
 });

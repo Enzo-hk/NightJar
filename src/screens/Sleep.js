@@ -1,7 +1,17 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
 import { colors as c } from '../theme';
 const { format, elapsed } = require('../domain/sleep');
+
+function Stopwatch({ start, now }) {
+  const [time, setTime] = useState(now);
+  useEffect(() => {
+    setTime(now);
+    const timer = setInterval(() => setTime(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [now]);
+  return format(elapsed(start, time));
+}
 
 export default function Sleep({ active, action, now, busy, onToggle }) {
   const { width } = useWindowDimensions();
@@ -28,7 +38,7 @@ export default function Sleep({ active, action, now, busy, onToggle }) {
           numberOfLines={1}
           style={[s.timer, { fontSize: Math.min(width * .19, 90) }]}
         >
-          {format(active ? elapsed(active.start, now) : 0)}
+          {active ? <Stopwatch start={active.start} now={now} /> : format(0)}
         </Text>
         <Text style={s.label}>{detail}</Text>
       </View>
@@ -48,20 +58,9 @@ export default function Sleep({ active, action, now, busy, onToggle }) {
 }
 
 const s = StyleSheet.create({
-  root: {
-    flex: 1,
-    padding: 24
-  },
-  heading: {
-    fontSize: 34,
-    color: c.text
-  },
-  center: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 12
-  },
+  root: { flex: 1, padding: 24 },
+  heading: { fontSize: 34, color: c.text },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 },
   timer: {
     color: c.text,
     fontWeight: '300',
@@ -69,25 +68,13 @@ const s = StyleSheet.create({
     width: '100%',
     textAlign: 'center'
   },
-  label: {
-    color: c.muted,
-    fontSize: 15
-  },
+  label: { color: c.muted, fontSize: 15 },
   button: {
     backgroundColor: c.surface,
     borderRadius: 40,
     padding: 22,
     alignItems: 'center'
   },
-  action: {
-    color: c.accent,
-    fontSize: 19,
-    fontWeight: '600'
-  },
-  hint: {
-    color: c.muted,
-    textAlign: 'center',
-    marginTop: 16,
-    fontSize: 12
-  }
+  action: { color: c.accent, fontSize: 19, fontWeight: '600' },
+  hint: { color: c.muted, textAlign: 'center', marginTop: 16, fontSize: 12 }
 });
