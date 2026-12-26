@@ -25,7 +25,7 @@ function harness(initial = sleep, reduce = false) {
       }
     };
   }
-  const values = { tab: track(initial.tab === 'Week' ? -1 : 0), chart: track(0) };
+  const values = { tab: track(initial.tab === 'Week' ? -1 : 0), chart: track(0 - initial.offset) };
   const motion = createSwipeMotion({
     values,
     spring(value, config) {
@@ -110,7 +110,7 @@ test('a fast release before the interrupted native value arrives is not lost', (
   assert.equal(h.nav(), week);
 });
 
-test('a chart fling moves a single week and rebases its preview track without changing tabs', () => {
+test('a chart fling keeps the destination centered after committing the week', () => {
   const selected = { ...week, selectedDay: 123 };
   const h = harness(selected);
   const drag = h.motion.begin('chart', gesture(15, .8), 320, 10);
@@ -119,8 +119,37 @@ test('a chart fling moves a single week and rebases its preview track without ch
   assert.equal(h.springs[0].config.velocity, 2.5);
   h.complete();
   assert.deepEqual(h.nav(), { tab: 'Week', offset: -1, selectedDay: null });
-  assert.equal(h.values.chart.position, 0);
+  assert.equal(h.values.chart.position, 1);
   assert.equal(h.values.tab.position, -1);
+});
+
+test('week changes never reset the animated position when the visible pages update', () => {
+  for (const reduce of [false, true]) {
+    const h = harness(week, reduce);
+    for (const offset of [-1, -2, -3, -2, -1, 0]) {
+      h.motion.navigateWeek(offset - h.nav().offset);
+      if (!reduce) {
+        assert.equal(h.springs.at(-1).config.toValue + offset, 0);
+        h.complete();
+      }
+      assert.equal(h.nav().offset, offset);
+      assert.equal(h.values.chart.position + offset, 0);
+      assert.equal(h.motion.isBusy(), false);
+    }
+  }
+});
+
+test('interrupting a spring in an older week keeps the chart under the finger', () => {
+  const h = harness({ ...week, offset: -3 });
+  h.motion.navigateWeek(1);
+  h.values.chart.position = 2.5;
+  const drag = h.motion.begin('chart', gesture(20), 400, 10);
+  h.reads.shift()();
+  assert.equal(h.values.chart.position, 2.55);
+  h.motion.end(drag, gesture(0), 20);
+  assert.equal(h.springs.at(-1).config.toValue, 3);
+  h.complete();
+  assert.equal(h.nav().offset, -3);
 });
 
 test('cancellation restores the committed page and preserves day selection', () => {
@@ -129,7 +158,7 @@ test('cancellation restores the committed page and preserves day selection', () 
   const drag = h.motion.begin('chart', gesture(12), 400, 10);
   h.motion.move(drag, gesture(300), 20);
   h.motion.end(drag, gesture(300), 30, true);
-  assert.equal(h.springs[0].config.toValue, 0);
+  assert.equal(h.springs[0].config.toValue, 1);
   h.complete();
   assert.equal(h.nav(), selected);
 });

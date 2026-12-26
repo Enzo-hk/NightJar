@@ -27,7 +27,7 @@ function Main() {
   const tabProgress = useRef(new Animated.Value(0)).current;
   const chartProgress = useRef(new Animated.Value(0)).current;
   const [visualTab, setVisualTab] = useState('Sleep');
-  const [visualWeekDelta, setVisualWeekDelta] = useState(0);
+  const [visualWeekOffset, setVisualWeekOffset] = useState(0);
   const renderedNavigation = useRef(navigation);
   const reduceMotion = useRef(false);
   const { width: windowWidth } = useWindowDimensions();
@@ -59,7 +59,7 @@ function Main() {
     motion.syncNavigation(previous, navigation);
     if (previous.tab !== navigation.tab) setVisualTab(navigation.tab);
     if (previous.tab !== navigation.tab || previous.offset !== navigation.offset) {
-      setVisualWeekDelta(0);
+      setVisualWeekOffset(navigation.offset);
     }
   }, [navigation, motion]);
 
@@ -69,7 +69,10 @@ function Main() {
       if (mounted) setVisualTab(motion.isBusy('tab') ? previewTab(value) : currentNavigation.current.tab);
     });
     const chartListener = chartProgress.addListener(({ value }) => {
-      if (mounted) setVisualWeekDelta(motion.isBusy('chart') ? previewWeekDelta(value) : 0);
+      if (!mounted) return;
+      const { offset } = currentNavigation.current;
+      const delta = motion.isBusy('chart') ? previewWeekDelta(value + offset) : 0;
+      setVisualWeekOffset(Math.min(0, offset + delta));
     });
     AccessibilityInfo.isReduceMotionEnabled().then(value => {
       if (mounted) reduceMotion.current = value;
@@ -262,7 +265,7 @@ function Main() {
               <Week
                 sessions={rows}
                 offset={offset}
-                previewOffset={Math.min(0, offset + visualWeekDelta)}
+                previewOffset={visualWeekOffset}
                 onChangeWeek={navigateWeek}
                 chartProgress={chartProgress}
                 onChartLayout={width => { widths.current.chart = width; }}
@@ -344,4 +347,3 @@ const s = StyleSheet.create({
     borderRadius: 40
   }
 });
-

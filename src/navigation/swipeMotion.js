@@ -3,8 +3,12 @@ const {
   navigationAfterSwipe, settlePosition, releaseVelocity, springVelocity
 } = require('./tabSwipe');
 
-// Own the two animated tracks separately. The committed week stays at the
-// center of its three-page track until the spring completes and React rebases it.
+// Gestures are relative to the committed week. The native animation stays in
+// absolute page coordinates so React can swap neighbors without moving the chart.
+function trackBase(state, origin) {
+  return origin === 'chart' ? -state.offset : 0;
+}
+
 function createSwipeMotion({ values, spring, getNavigation, commitNavigation, reduceMotion }) {
   const motions = { tab: null, chart: null };
   const owns = motion => motions[motion.origin] === motion;
@@ -26,7 +30,7 @@ function createSwipeMotion({ values, spring, getNavigation, commitNavigation, re
       reset('tab', tabPosition(next.tab));
       reset('chart', 0);
     } else if (previous.offset !== next.offset) {
-      reset('chart', 0);
+      motions.chart = null;
     }
   }
 
@@ -34,11 +38,12 @@ function createSwipeMotion({ values, spring, getNavigation, commitNavigation, re
     const motion = { origin, phase: 'spring' };
     motions[origin] = motion;
     const value = values[origin];
+    const base = trackBase(getNavigation(), origin);
 
     function finish({ finished }) {
       if (!owns(motion)) return;
       if (!finished) {
-        reset(origin, restPosition(getNavigation(), origin));
+        reset(origin, base + restPosition(getNavigation(), origin));
         return;
       }
       const current = getNavigation();
@@ -49,7 +54,7 @@ function createSwipeMotion({ values, spring, getNavigation, commitNavigation, re
       if (next === current) {
         motions[origin] = null;
       } else {
-        // Lock only the brief commit/rebase window, not the spring itself.
+        // Lock only until React commits the new interactive page.
         motion.phase = 'commit';
         if (origin === 'tab') stop('chart');
         commitNavigation(next);
@@ -57,11 +62,11 @@ function createSwipeMotion({ values, spring, getNavigation, commitNavigation, re
     }
 
     if (reduceMotion()) {
-      value.setValue(target);
+      value.setValue(base + target);
       finish({ finished: true });
     } else {
       spring(value, {
-        toValue: target,
+        toValue: base + target,
         velocity,
         stiffness: 280,
         damping: 30,
@@ -114,7 +119,7 @@ function createSwipeMotion({ values, spring, getNavigation, commitNavigation, re
     if (interrupted) {
       // Read the native presentation position after stopping the spring.
       // Move/release events can arrive before that asynchronous result.
-      values[origin].stopAnimation(startAt);
+      values[origin].stopAnimation(position => startAt(position - trackBase(state, origin)));
     } else {
       startAt(restPosition(state, origin));
     }
@@ -123,7 +128,7 @@ function createSwipeMotion({ values, spring, getNavigation, commitNavigation, re
 
   function applyDrag(motion) {
     if (!owns(motion) || motion.start === null || reduceMotion()) return;
-    values[motion.origin].setValue(dragPosition(
+    values[motion.origin].setValue(trackBase(motion.state, motion.origin) + dragPosition(
       motion.state, motion.origin, motion.gesture.dx, motion.width, motion.start
     ));
   }
