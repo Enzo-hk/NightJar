@@ -20,7 +20,7 @@ export default function Week({
   const [chartWidth, setChartWidth] = useState(0);
   const scroll = useRef(null);
   const chartTranslate = useMemo(
-    () => Animated.multiply(Animated.subtract(chartProgress, 1), chartWidth),
+    () => Animated.multiply(chartProgress, chartWidth),
     [chartProgress, chartWidth]
   );
 
@@ -48,9 +48,14 @@ export default function Week({
     const tickY = hours => (1 - hours / max) * CHART_PLOT_HEIGHT;
 
     return (
-      <View
+      <Animated.View
         key={chartOffset}
-        style={[s.chart, chartWidth > 0 && { width: chartWidth }]}
+        style={[s.chart, chartWidth > 0 && {
+          position: 'absolute',
+          width: chartWidth,
+          left: chartOffset * chartWidth,
+          transform: [{ translateX: chartTranslate }]
+        }]}
         pointerEvents={interactive ? 'auto' : 'none'}
         importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
         accessibilityElementsHidden={!interactive}
@@ -96,7 +101,7 @@ export default function Week({
             </Pressable>
           );
         })}
-      </View>
+      </Animated.View>
     );
   }
 
@@ -130,18 +135,9 @@ export default function Week({
               return false;
             }}
           >
-            {chartWidth > 0 ? (
-              <Animated.View style={[s.chartTrack, {
-                width: chartWidth * 3,
-                transform: [{ translateX: chartTranslate }]
-              }]}>
-                {renderChart(offset - 1, false)}
-                {renderChart(offset, true)}
-                {offset < 0
-                  ? renderChart(offset + 1, false)
-                  : <View style={{ width: chartWidth }} />}
-              </Animated.View>
-            ) : renderChart(offset, true)}
+            {chartWidth > 0 && renderChart(offset - 1, false)}
+            {renderChart(offset, true)}
+            {chartWidth > 0 && offset < 0 && renderChart(offset + 1, false)}
           </View>
           <View style={s.row}>
             <Pressable
@@ -272,9 +268,6 @@ const s = StyleSheet.create({
     height: CHART_HEIGHT,
     overflow: 'hidden'
   },
-  chartTrack: {
-    flexDirection: 'row'
-  },
   chart: {
     height: CHART_HEIGHT,
     paddingTop: CHART_TOP,
@@ -344,4 +337,3 @@ const s = StyleSheet.create({
     fontSize: 16
   }
 });
-
