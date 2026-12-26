@@ -8,6 +8,7 @@ const gesture = (dx, vx = 0) => ({ dx, dy: 0, vx, vy: 0 });
 
 function harness(initial = sleep, reduce = false) {
   let navigation = initial;
+  let preview = initial.tab;
   const springs = [];
   const reads = [];
   function track(position) {
@@ -39,6 +40,7 @@ function harness(initial = sleep, reduce = false) {
       };
     },
     getNavigation: () => navigation,
+    onTabPreview: tab => { preview = tab; },
     commitNavigation(next) {
       const previous = navigation;
       navigation = next;
@@ -53,8 +55,38 @@ function harness(initial = sleep, reduce = false) {
     }
     animation.callback({ finished: true });
   }
-  return { motion, values, springs, reads, complete, nav: () => navigation };
+  return { motion, values, springs, reads, complete, nav: () => navigation, preview: () => preview };
 }
+
+test('tab taps retarget the indicator immediately, even before the page commits', () => {
+  const h = harness();
+  h.motion.navigateTab('Week');
+  assert.equal(h.preview(), 'Week');
+  assert.equal(h.nav(), sleep);
+  h.motion.navigateTab('Sleep');
+  assert.equal(h.preview(), 'Sleep');
+  h.complete(h.springs[0]);
+  assert.equal(h.preview(), 'Sleep');
+  h.complete();
+  assert.equal(h.nav(), sleep);
+});
+
+test('the indicator reverses across halfway and follows cancellation or a short fling', () => {
+  const h = harness();
+  const drag = h.motion.begin('tab', gesture(-12), 400, 10);
+  h.motion.move(drag, gesture(-188), 20);
+  assert.equal(h.preview(), 'Week');
+  h.motion.move(drag, gesture(-187), 30);
+  assert.equal(h.preview(), 'Sleep');
+  h.motion.move(drag, gesture(-200), 40);
+  assert.equal(h.preview(), 'Week');
+  h.motion.end(drag, gesture(-200), 50, true);
+  assert.equal(h.preview(), 'Sleep');
+  h.complete();
+  const flick = h.motion.begin('tab', gesture(-15, -.8), 400, 60);
+  h.motion.end(flick, gesture(0, -.8), 70);
+  assert.equal(h.preview(), 'Week');
+});
 
 test('capture movement is retained when PanResponder resets dx at grant', () => {
   const h = harness();
@@ -195,7 +227,9 @@ test('reduced motion navigates with the same fling rules and no spring or drag a
   const h = harness(sleep, true);
   const drag = h.motion.begin('tab', gesture(-20, -.8), 400, 10);
   assert.equal(h.values.tab.position, 0);
+  assert.equal(h.preview(), 'Sleep');
   h.motion.end(drag, gesture(0, -.8), 20);
+  assert.equal(h.preview(), 'Week');
   assert.deepEqual(h.nav(), week);
   assert.equal(h.values.tab.position, -1);
   const chart = h.motion.begin('chart', gesture(20, .8), 320, 30);

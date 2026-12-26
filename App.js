@@ -1,13 +1,47 @@
 import React, { useState, useEffect, useRef, useMemo, useLayoutEffect, useCallback } from 'react';
-import { View, Text, Pressable, StatusBar, AppState, Alert, StyleSheet, PanResponder, TextInput, Animated, AccessibilityInfo, useWindowDimensions } from 'react-native';
+import { View, Text, Pressable, StatusBar, AppState, Alert, StyleSheet, PanResponder, TextInput, Animated, AccessibilityInfo, I18nManager, useAnimatedValue, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as store from './src/storage/sessions';
 import Sleep from './src/screens/Sleep';
 import Week from './src/screens/Week';
 import { colors as c } from './src/theme';
 const { timerState } = require('./src/domain/sleep');
-const { shouldCaptureTabSwipe, startsVertically, previewTab, previewWeekDelta } = require('./src/navigation/tabSwipe');
+const { shouldCaptureTabSwipe, startsVertically, previewWeekDelta } = require('./src/navigation/tabSwipe');
 const { createSwipeMotion } = require('./src/navigation/swipeMotion');
+
+const tabInset = 4;
+
+function TabIndicator({ tab, reduceMotion }) {
+  const target = tab === 'Week' ? 1 : 0;
+  const progress = useAnimatedValue(target);
+  const translateX = useMemo(() => progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0%', I18nManager.isRTL ? '-100%' : '100%']
+  }), [progress]);
+
+  useLayoutEffect(() => {
+    if (reduceMotion) {
+      progress.setValue(target);
+      return;
+    }
+    // Retarget the same JS spring without stopping it so the next spring
+    // inherits both the current position and velocity.
+    Animated.spring(progress, {
+      toValue: target,
+      stiffness: 900,
+      damping: 51,
+      mass: 1,
+      useNativeDriver: false,
+      isInteraction: false
+    }).start();
+  }, [progress, target, reduceMotion]);
+
+  return (
+    <View pointerEvents="none" style={s.indicatorTrack}>
+      <Animated.View style={[s.indicator, { transform: [{ translateX }] }]} />
+    </View>
+  );
+}
 
 function Main() {
   const [rows, setRows] = useState([]),
@@ -30,6 +64,7 @@ function Main() {
   const [visualWeekOffset, setVisualWeekOffset] = useState(0);
   const renderedNavigation = useRef(navigation);
   const reduceMotion = useRef(false);
+  const [reduceMotionEnabled, setReduceMotionEnabled] = useState(false);
   const { width: windowWidth } = useWindowDimensions();
   const [measuredWidth, setMeasuredWidth] = useState(0);
   const pageWidth = measuredWidth || windowWidth;
@@ -50,6 +85,7 @@ function Main() {
     spring: Animated.spring,
     getNavigation: () => currentNavigation.current,
     commitNavigation,
+    onTabPreview: setVisualTab,
     reduceMotion: () => reduceMotion.current
   }), [tabProgress, chartProgress, commitNavigation]);
 
@@ -57,7 +93,6 @@ function Main() {
     const previous = renderedNavigation.current;
     renderedNavigation.current = navigation;
     motion.syncNavigation(previous, navigation);
-    if (previous.tab !== navigation.tab) setVisualTab(navigation.tab);
     if (previous.tab !== navigation.tab || previous.offset !== navigation.offset) {
       setVisualWeekOffset(navigation.offset);
     }
@@ -65,29 +100,26 @@ function Main() {
 
   useEffect(() => {
     let mounted = true;
-    const tabListener = tabProgress.addListener(({ value }) => {
-      if (mounted) setVisualTab(motion.isBusy('tab') ? previewTab(value) : currentNavigation.current.tab);
-    });
     const chartListener = chartProgress.addListener(({ value }) => {
       if (!mounted) return;
       const { offset } = currentNavigation.current;
       const delta = motion.isBusy('chart') ? previewWeekDelta(value + offset) : 0;
       setVisualWeekOffset(Math.min(0, offset + delta));
     });
-    AccessibilityInfo.isReduceMotionEnabled().then(value => {
-      if (mounted) reduceMotion.current = value;
-    }).catch(() => {});
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', value => {
+    function updateReduceMotion(value) {
+      if (!mounted) return;
       reduceMotion.current = value;
-    });
+      setReduceMotionEnabled(value);
+    }
+    AccessibilityInfo.isReduceMotionEnabled().then(updateReduceMotion).catch(() => {});
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', updateReduceMotion);
     return () => {
       mounted = false;
       subscription.remove();
-      tabProgress.removeListener(tabListener);
       chartProgress.removeListener(chartListener);
       motion.dispose();
     };
-  }, [tabProgress, chartProgress, motion]);
+  }, [chartProgress, motion]);
 
   function navigateTab(nextTab) {
     motion.navigateTab(nextTab);
@@ -283,13 +315,14 @@ function Main() {
         )}
       </View>
       <View style={s.tabs}>
+        <TabIndicator tab={visualTab} reduceMotion={reduceMotionEnabled} />
         {['Sleep', 'Week'].map(t => (
           <Pressable
             key={t}
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === t }}
             onPress={() => navigateTab(t)}
-            style={[s.tab, visualTab === t && { backgroundColor: '#38383D' }]}
+            style={s.tab}
           >
             <Text style={[s.text, { color: visualTab === t ? c.text : c.muted }]}>
               {t}
@@ -338,7 +371,18 @@ const s = StyleSheet.create({
     borderRadius: 40,
     marginHorizontal: 24,
     marginBottom: 12,
-    padding: 4
+    padding: tabInset,
+    overflow: 'hidden'
+  },
+  indicatorTrack: {
+    ...StyleSheet.absoluteFill,
+    margin: tabInset
+  },
+  indicator: {
+    width: '50%',
+    flex: 1,
+    borderRadius: 40,
+    backgroundColor: '#38383D'
   },
   tab: {
     flex: 1,

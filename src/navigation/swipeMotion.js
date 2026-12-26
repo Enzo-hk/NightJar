@@ -1,5 +1,5 @@
 const {
-  changeWeek, selectTab, restPosition, tabPosition, dragPosition,
+  changeWeek, selectTab, restPosition, tabPosition, dragPosition, previewTab,
   navigationAfterSwipe, settlePosition, releaseVelocity, springVelocity
 } = require('./tabSwipe');
 
@@ -9,7 +9,7 @@ function trackBase(state, origin) {
   return origin === 'chart' ? -state.offset : 0;
 }
 
-function createSwipeMotion({ values, spring, getNavigation, commitNavigation, reduceMotion }) {
+function createSwipeMotion({ values, spring, getNavigation, commitNavigation, onTabPreview, reduceMotion }) {
   const motions = { tab: null, chart: null };
   const owns = motion => motions[motion.origin] === motion;
   const isBusy = origin => origin ? !!motions[origin] : !!(motions.tab || motions.chart);
@@ -23,6 +23,7 @@ function createSwipeMotion({ values, spring, getNavigation, commitNavigation, re
   function reset(origin, position) {
     stop(origin);
     values[origin].setValue(position);
+    if (origin === 'tab') onTabPreview(previewTab(position));
   }
 
   function syncNavigation(previous, next) {
@@ -39,6 +40,7 @@ function createSwipeMotion({ values, spring, getNavigation, commitNavigation, re
     motions[origin] = motion;
     const value = values[origin];
     const base = trackBase(getNavigation(), origin);
+    if (origin === 'tab') onTabPreview(previewTab(target));
 
     function finish({ finished }) {
       if (!owns(motion)) return;
@@ -128,9 +130,11 @@ function createSwipeMotion({ values, spring, getNavigation, commitNavigation, re
 
   function applyDrag(motion) {
     if (!owns(motion) || motion.start === null || reduceMotion()) return;
-    values[motion.origin].setValue(trackBase(motion.state, motion.origin) + dragPosition(
+    const position = dragPosition(
       motion.state, motion.origin, motion.gesture.dx, motion.width, motion.start
-    ));
+    );
+    values[motion.origin].setValue(trackBase(motion.state, motion.origin) + position);
+    if (motion.origin === 'tab') onTabPreview(previewTab(position));
   }
 
   function updateGesture(motion, gesture) {
