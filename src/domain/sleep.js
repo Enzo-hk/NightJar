@@ -1,21 +1,6 @@
+const { isTimestamp, overlaps, timerState } = require('./sessionRules');
+
 const elapsed = (start, end) => Math.max(0, end - start);
-const isTimestamp = ms => Number.isInteger(ms) && Number.isFinite(new Date(ms).getTime());
-
-function overlaps(start, end, other) {
-  const until = other.end ?? Infinity;
-  return other.start < until && other.start < end && start < until;
-}
-
-function timerState(sessions, now) {
-  const active = sessions.find(s => s.end === null);
-  if (active && now <= active.start) return { active, action: 'wait' };
-  // Starting reserves [now, infinity). Stopping only needs [start, now).
-  const start = active ? active.start : now;
-  const end = active ? now : Infinity;
-  const conflict = sessions.some(s => s !== active && overlaps(start, end, s));
-  return { active, action: conflict ? 'review' : active ? 'stop' : 'start' };
-}
-
 // Only the stopwatch needs second-by-second updates. A new local day or a
 // previously misdated session can change the chart or the available action.
 function nextHistoryChange(sessions, now) {
@@ -85,6 +70,15 @@ function week(sessions, now = new Date(), offset = 0) {
   return weekFromTotals(dailyTotals(sessions), now, offset);
 }
 
+// Keep future-dated completed sessions reachable for repair in the current
+// week, while the chart itself only counts history through the current time.
+function sessionsForWeek(sessions, days, offset) {
+  const from = +days[0].date;
+  const last = days[6].date;
+  const until = offset === 0 ? Infinity : new Date(last).setDate(last.getDate() + 1);
+  return sessions.filter(row => row.end !== null && row.end >= from && row.end < until);
+}
+
 function weekChartScale(days) {
   const peak = Math.max(0, ...days.map(day => day.ms)) / 3600000;
   const max = peak ? Math.ceil(peak / 2) * 2 : 12;
@@ -121,6 +115,7 @@ module.exports = {
   duration,
   dailyTotals,
   weekFromTotals,
+  sessionsForWeek,
   weekday,
   sessionWeekday,
   week,

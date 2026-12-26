@@ -17,16 +17,18 @@ Scan the QR code in Expo Go (Android) or Camera (iOS). Expo Go must support the 
 Run `npx eas-cli@latest login`, `npx eas-cli@latest build:configure`, then `npx eas-cli@latest build --platform android --profile preview`. Open the resulting build link on Android and install the APK, allowing installation from that source if prompted. An Expo account is required for cloud builds. iOS standalone distribution requires Apple signing and provisioning.
 
 ## Architecture
-- `App.js`: safe area, navigation, lifecycle, loading and mutation coordination.
+- `App.js`: safe area, navigation and screen composition.
 - `src/screens/Sleep.js`: stopwatch and single session action.
 - `src/screens/Week.js`: Monday-to-Sunday chart, history, editing and deletion.
-- `src/domain/sleep.js`: pure elapsed-time, formatting and weekly aggregation rules.
+- `src/domain/sleep.js`: pure elapsed-time, formatting and weekly history/aggregation rules.
+- `src/domain/sessionRules.js`: shared timer and session mutation invariants.
+- `src/hooks/useSleepHistory.js`: history loading, lifecycle, clock invalidation and serialized writes.
 - `src/storage/sessions.js`: SQLite persistence, schema and parameterized queries.
 - `src/theme.js`: shared dark palette.
 - `src/navigation/` handles gesture decisions, interruptions and spring motion.
 - `src/components/SessionEditor.js` uses native pickers and validation from `src/domain/sessionEdit.js`.
-- `tests/` covers domain logic, gestures and SQLite transactions.
-- `docs/`: design comparison and verification checklist.
+- `tests/` covers domain logic, gestures, architecture boundaries and SQLite transactions.
+- `docs/`: design comparison, [architecture contracts](docs/architecture.md) and verification checklist.
 
 ## Design
 Open [the interactive comparison](docs/design-comparison.html) locally in a browser. Quiet clock was selected for bedtime clarity and fidelity to the stopwatch reference. The prototypes use sample data.

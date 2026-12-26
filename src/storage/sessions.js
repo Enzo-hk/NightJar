@@ -1,5 +1,4 @@
-const { sessionEditError } = require('../domain/sessionEdit');
-const { isTimestamp, timerState } = require('../domain/sleep');
+const { isTimestamp, timerState, sessionEditError } = require('../domain/sessionRules');
 
 async function initialize(open) {
   const db = await open('nightjar.db');

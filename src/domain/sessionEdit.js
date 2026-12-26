@@ -1,4 +1,4 @@
-const { isTimestamp, overlaps } = require('./sleep');
+const { isTimestamp, conflict, sessionEditError } = require('./sessionRules');
 
 function replaceDatePart(timestamp, picked, part) {
   if (!(picked instanceof Date) || !isTimestamp(picked.getTime())) return timestamp;
@@ -29,21 +29,6 @@ function datePickerProps(draft, endpoint, sessions, now) {
     minimumDate: min === undefined ? undefined : new Date(min),
     maximumDate: new Date(max)
   };
-}
-
-function conflict(start, end, sessions, editedId) {
-  return sessions.find(s => (editedId === undefined || s.id !== editedId) && overlaps(start, end, s));
-}
-
-function sessionEditError(start, end, sessions = [], editedId, now = Date.now()) {
-  if (!isTimestamp(start) || !isTimestamp(end)) return 'Choose valid dates and times.';
-  if (end <= start) return 'End must be after start.';
-  if (end > now) return 'Choose a wake time no later than now.';
-  const other = conflict(start, end, sessions, editedId);
-  if (!other) return null;
-  return other.end === null
-    ? 'Overlaps the active session. Choose an earlier end.'
-    : 'Overlaps another session. Adjust the start or end.';
 }
 
 // The minute picker cannot express a neighbour's exact seconds. Offer a trim

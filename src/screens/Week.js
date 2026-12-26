@@ -3,7 +3,7 @@ import { View, Text, Pressable, ScrollView, StyleSheet, Alert, Animated } from '
 import { colors as c } from '../theme';
 import SessionEditor from '../components/SessionEditor';
 const {
-  dailyTotals, weekFromTotals, weekSummary, weekChartScale, weekday, sessionWeekday, duration
+  dailyTotals, weekFromTotals, sessionsForWeek, weekSummary, weekChartScale, weekday, sessionWeekday, duration
 } = require('../domain/sleep');
 const { pageVisibility } = require('../navigation/tabSwipe');
 
@@ -105,12 +105,10 @@ export default function Week({
   const clearSelection = () => selectDay(null);
   const first = days[0].date;
   const last = days[6].date;
-  const rows = useMemo(() => {
-    // Future weeks cannot be opened. Keep misdated records reachable for repair.
-    const from = +first;
-    const until = previewOffset === 0 ? Infinity : new Date(last).setDate(last.getDate() + 1);
-    return sessions.filter(r => r.end !== null && r.end >= from && r.end < until);
-  }, [sessions, first, last, previewOffset]);
+  const rows = useMemo(
+    () => sessionsForWeek(sessions, days, previewOffset),
+    [sessions, days, previewOffset]
+  );
 
   function weekArrow(delta) {
     const next = delta > 0;

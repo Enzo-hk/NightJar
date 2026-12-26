@@ -1,18 +1,16 @@
 import React, { useState, useEffect, useRef, useMemo, useLayoutEffect, useCallback } from 'react';
 import {
-  View, Text, Pressable, StatusBar, AppState, Alert, StyleSheet, PanResponder, TextInput,
+  View, Text, Pressable, StatusBar, StyleSheet, PanResponder, TextInput,
   Animated, AccessibilityInfo, I18nManager, useAnimatedValue, useWindowDimensions
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import Sleep from './src/screens/Sleep';
 import Week from './src/screens/Week';
 import { colors as c } from './src/theme';
-const { timerState, nextHistoryChange, toggleDaySelection } = require('./src/domain/sleep');
+import useSleepHistory from './src/hooks/useSleepHistory';
+const { toggleDaySelection } = require('./src/domain/sleep');
 const { shouldCaptureTabSwipe, startsVertically, previewWeekDelta, pageVisibility } = require('./src/navigation/tabSwipe');
 const { createSwipeMotion } = require('./src/navigation/swipeMotion');
-const { createSessionStore } = require('./src/storage/sessions');
-
-const store = createSessionStore();
 const tabInset = 4;
 
 function TabIndicator({ tab, reduceMotion }) {
@@ -48,14 +46,11 @@ function TabIndicator({ tab, reduceMotion }) {
 }
 
 function Main() {
-  const [rows, setRows] = useState(null),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(false),
-    [navigation, setNavigation] = useState({ tab: 'Sleep', offset: 0, selectedDay: null }),
-    [now, setNow] = useState(Date.now);
+  const history = useSleepHistory();
+  const { rows, busy, error, now, active, action, load } = history;
+  const [navigation, setNavigation] = useState({ tab: 'Sleep', offset: 0, selectedDay: null });
   const ready = rows !== null && !error;
   const { tab, offset, selectedDay } = navigation;
-  const lock = useRef(false);
   const swipeOrigin = useRef('tab');
   const currentNavigation = useRef(navigation);
   const tabProgress = useAnimatedValue(0);
@@ -172,54 +167,9 @@ function Main() {
     });
   }, [motion]);
 
-  const { active, action } = useMemo(() => timerState(rows ?? [], now), [rows, now]);
-
-  useEffect(() => {
-    if (!rows) return;
-    const next = nextHistoryChange(rows, now);
-    const timer = setTimeout(() => setNow(Date.now()), Math.max(1, next - Date.now()));
-    return () => clearTimeout(timer);
-  }, [rows, now]);
-
-  async function refresh() {
-    setRows(await store.list());
-    setNow(Date.now());
-    setError(false);
-  }
-
-  function load() {
-    return refresh().catch(() => setError(true));
-  }
-
-  useEffect(() => {
-    load();
-    const sub = AppState.addEventListener('change', state => {
-      if (state === 'active' && !lock.current) load();
-    });
-    return () => sub.remove();
-  }, []);
-
-  async function mutate(fn) {
-    if (lock.current) return false;
-    lock.current = true;
-    setBusy(true);
-    try {
-      await fn();
-      await refresh();
-      return true;
-    } catch (e) {
-      Alert.alert('Unable to save', String(e.message));
-      await load();
-      return false;
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
-  }
-
   function toggleSleep() {
     if (action === 'review') return motion.navigateTab('Week');
-    mutate(() => active ? store.stop(active.id, Date.now()) : store.start(Date.now()));
+    history.toggle();
   }
 
   return (
@@ -263,8 +213,8 @@ function Main() {
                 selectDay={selectDay}
                 now={now}
                 busy={busy}
-                onRemove={id => mutate(() => store.remove(id))}
-                onEdit={(...args) => mutate(() => store.edit(...args))}
+                onRemove={history.remove}
+                onEdit={history.edit}
               />
             </View>
           </Animated.View>

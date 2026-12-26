@@ -200,3 +200,23 @@ test('history wakes at the next local midnight, future wake time or active timer
   assert.equal(nextHistoryChange([{ start: now, end: null }], now), now + 1);
   assert.equal(nextHistoryChange([{ start: now + 10, end: now + 20 }], now), now + 11);
 });
+
+test('week history keeps misdated rows reachable and preserves ordering', () => {
+  const { sessionsForWeek } = require('../src/domain/sleep');
+  const monday = +new Date(2026, 11, 21);
+  const previousMonday = +new Date(2026, 11, 14);
+  const nextMonday = +new Date(2026, 11, 28);
+  const rows = [
+    { id: 1, start: nextMonday, end: nextMonday + 1 },
+    { id: 2, start: monday, end: null },
+    { id: 3, start: monday - 1, end: monday },
+    { id: 4, start: previousMonday, end: monday - 1 },
+    { id: 5, start: previousMonday - 1, end: previousMonday },
+    { id: 6, start: previousMonday - 2, end: previousMonday - 1 }
+  ];
+  const current = week(rows, new Date(monday));
+  const previous = week(rows, new Date(monday), -1);
+  assert.deepEqual(sessionsForWeek(rows, current, 0).map(r => r.id), [1, 3]);
+  assert.deepEqual(sessionsForWeek(rows, previous, -1).map(r => r.id), [4, 5]);
+  assert.deepEqual(rows.map(r => r.id), [1, 2, 3, 4, 5, 6]);
+});
